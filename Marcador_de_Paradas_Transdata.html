@@ -634,18 +634,17 @@
 
   function buildXML() {
     var lines = [];
-    lines.push('<?xml version="1.0" encoding="UTF-8"?>');
-    lines.push('<kml xmlns="http://www.opengis.net/kml/2.2" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">');
-    lines.push("  <Document>");
+    lines.push('<kml xmlns="http//www.opengis.net/kml/2.2" xmlnsxsi="http//www.w3.org/2001/XMLSchema-instance">');
+    lines.push("<Document>");
     paradas.forEach(function (p) {
-      lines.push("    <Placemark>");
-      lines.push("      <name>" + escapeXml(p.name) + "</name>");
-      lines.push("      <Point>");
-      lines.push("        <coordinates>" + fmt(p.lng) + "," + fmt(p.lat) + "</coordinates>");
-      lines.push("      </Point>");
-      lines.push("    </Placemark>");
+      lines.push("<Placemark>");
+      lines.push("<name>" + escapeXml(p.name) + "</name>");
+      lines.push("<Point>");
+      lines.push("<coordinates>" + fmt(p.lng) + "," + fmt(p.lat) + "</coordinates>");
+      lines.push("</Point>");
+      lines.push("</Placemark>");
     });
-    lines.push("  </Document>");
+    lines.push("</Document>");
     lines.push("</kml>");
     return lines.join("\r\n");
   }
