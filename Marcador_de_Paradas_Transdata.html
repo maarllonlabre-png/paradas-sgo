@@ -247,7 +247,7 @@
 
 <header>
   <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
-    <h1><span class="brand">Transdata</span> · Marcador de Paradas</h1>
+    <h1><span class="brand">Transdata</span> · Marcador de Paradas <span id="verTag" style="font-size:9px;font-weight:400;color:var(--muted);vertical-align:middle;">v1</span></h1>
     <button type="button" id="btnInfo" class="btn btn-outline btn-icon" style="padding:4px 9px;font-size:13px;flex:0 0 auto;" title="Como usar">ⓘ</button>
   </div>
   <p id="infoText" style="display:none;">Toque no botão 📍 para marcar a Parada na sua localização atual — o nome é preenchido sozinho com o endereço do local (nomes repetidos são ajustados automaticamente). Gere o XML ao final para importar em <b>ITS Gerencial &gt; Cadastro &gt; Paradas &gt; Importar</b>.</p>
@@ -299,6 +299,17 @@
     <div class="closeRow">
       <button class="btn btn-outline" id="btnCopyXml">Copiar</button>
       <button class="btn btn-orange" id="btnClosePreview">Fechar</button>
+    </div>
+  </div>
+</div>
+
+<div id="confirmClearPanel" class="overlay">
+  <div class="card" style="flex:0 0 auto;">
+    <h3>Limpar todas as Paradas?</h3>
+    <p id="confirmClearText" style="font-size:13.5px;line-height:1.4;margin:0 0 14px;"></p>
+    <div class="closeRow">
+      <button class="btn btn-outline" id="btnCancelClear">Cancelar</button>
+      <button class="btn" id="btnConfirmClear" style="background:#B3261E;color:#fff;flex:1;">Sim, limpar tudo</button>
     </div>
   </div>
 </div>
@@ -465,12 +476,21 @@
     refreshAll();
   }
 
+  var confirmClearOverlay = document.getElementById("confirmClearPanel");
   document.getElementById("btnClearAll").addEventListener("click", function () {
     if (paradas.length === 0) return;
-    if (confirm("Remover todas as " + paradas.length + " Parada(s) adicionadas?")) {
-      paradas = [];
-      refreshAll();
-    }
+    document.getElementById("confirmClearText").textContent =
+      "Isso vai remover " + paradas.length + " Parada(s) adicionada(s) da tela. Essa ação não pode ser desfeita (a não ser que exista um backup salvo em \"Backups\").";
+    confirmClearOverlay.classList.add("show");
+  });
+  document.getElementById("btnCancelClear").addEventListener("click", function () {
+    confirmClearOverlay.classList.remove("show");
+  });
+  document.getElementById("btnConfirmClear").addEventListener("click", function () {
+    paradas = [];
+    refreshAll();
+    confirmClearOverlay.classList.remove("show");
+    toast("Lista limpa.");
   });
 
   // ---------- map (degrades gracefully if Leaflet/tiles can't load — e.g. no signal in the field) ----------
