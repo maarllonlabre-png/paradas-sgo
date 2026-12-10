@@ -1,0 +1,725 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Marcador de Paradas — Transdata</title>
+<link rel="icon" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0naHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmcnIHZpZXdCb3g9JzAgMCA2NCA2NCc+CjxjaXJjbGUgY3g9JzMyJyBjeT0nMzInIHI9JzMyJyBmaWxsPScjRTg2MDBDJy8+CjxwYXRoIGQ9J00zMiAxNGMtNy4yIDAtMTMgNS44LTEzIDEzIDAgOS43IDEzIDIzIDEzIDIzczEzLTEzLjMgMTMtMjNjMC03LjItNS44LTEzLTEzLTEzeicgZmlsbD0nI2ZmZicvPgo8Y2lyY2xlIGN4PSczMicgY3k9JzI3JyByPSc1LjUnIGZpbGw9JyNFODYwMEMnLz4KPC9zdmc+">
+<link rel="apple-touch-icon" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0naHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmcnIHZpZXdCb3g9JzAgMCA2NCA2NCc+CjxjaXJjbGUgY3g9JzMyJyBjeT0nMzInIHI9JzMyJyBmaWxsPScjRTg2MDBDJy8+CjxwYXRoIGQ9J00zMiAxNGMtNy4yIDAtMTMgNS44LTEzIDEzIDAgOS43IDEzIDIzIDEzIDIzczEzLTEzLjMgMTMtMjNjMC03LjItNS44LTEzLTEzLTEzeicgZmlsbD0nI2ZmZicvPgo8Y2lyY2xlIGN4PSczMicgY3k9JzI3JyByPSc1LjUnIGZpbGw9JyNFODYwMEMnLz4KPC9zdmc+">
+<meta name="theme-color" content="#E8600C">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" />
+<style>
+  :root{
+    --orange:#E8600C;
+    --orange-dark:#B84508;
+    --orange-tint:#FFF1E6;
+    --gray-bg:#F5F5F5;
+    --gray-border:#D9D9D9;
+    --text:#2A2A2A;
+    --muted:#6B6B6B;
+    --green:#1E8E3E;
+  }
+  *{box-sizing:border-box;}
+  html,body{height:100%;margin:0;padding:0;}
+  body{
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    color:var(--text);
+    display:flex;
+    flex-direction:column;
+    height:100vh;
+    overflow:hidden;
+    background:#fff;
+  }
+  header{
+    background:#fff;
+    padding:10px 14px 8px;
+    border-bottom:1px solid var(--gray-border);
+    flex:0 0 auto;
+  }
+  header h1{
+    margin:0;
+    font-size:17px;
+    font-weight:700;
+    color:var(--text);
+  }
+  header h1 .brand{color:var(--orange);}
+  header p{margin:2px 0 0;font-size:12px;color:var(--muted);}
+
+  .toolbar{
+    flex:0 0 auto;
+    padding:8px 10px;
+    display:flex;
+    gap:6px;
+    background:#fff;
+    border-bottom:1px solid var(--gray-border);
+  }
+  .toolbar input[type="text"]{
+    flex:1;
+    min-width:0;
+    padding:9px 10px;
+    font-size:14px;
+    border:1px solid var(--gray-border);
+    border-radius:8px;
+    background:var(--gray-bg);
+  }
+  .btn{
+    border:none;
+    border-radius:8px;
+    padding:9px 12px;
+    font-size:14px;
+    font-weight:600;
+    cursor:pointer;
+    white-space:nowrap;
+  }
+  .btn-icon{padding:9px 11px;font-size:16px;line-height:1;}
+  .btn-orange{background:var(--orange);color:#fff;}
+  .btn-orange:active{background:var(--orange-dark);}
+  .btn-outline{background:#fff;color:var(--text);border:1px solid var(--gray-border);}
+  .btn-outline:active{background:var(--gray-bg);}
+  .btn:disabled{opacity:.45;cursor:not-allowed;}
+
+  #searchResults{
+    flex:0 0 auto;
+    max-height:34vh;
+    overflow-y:auto;
+    border-bottom:1px solid var(--gray-border);
+    display:none;
+  }
+  #searchResults.show{display:block;}
+  #searchResults div{
+    padding:10px 14px;
+    font-size:13px;
+    border-bottom:1px solid #eee;
+  }
+  #searchResults div:active{background:var(--gray-bg);}
+
+  #mapWrap{position:relative;flex:1 1 auto;min-height:0;background:var(--gray-bg);}
+  #map{position:absolute;inset:0;}
+
+  #mapFallback{
+    position:absolute;inset:0;
+    display:none;
+    align-items:center;justify-content:center;
+    text-align:center;padding:28px;
+    font-size:13.5px;color:var(--muted);
+    background:var(--gray-bg);
+    line-height:1.5;
+  }
+
+  .basemapToggle{
+    position:absolute;top:10px;right:10px;z-index:500;
+    display:flex;flex-direction:column;gap:4px;
+  }
+  .basemapToggle button{
+    background:#fff;border:1px solid var(--gray-border);border-radius:6px;
+    padding:6px 10px;font-size:11px;font-weight:700;
+    box-shadow:0 1px 4px rgba(0,0,0,.25);cursor:pointer;
+  }
+  .basemapToggle button.active{background:var(--orange);color:#fff;border-color:var(--orange);}
+
+  .fab{
+    position:absolute;right:14px;bottom:16px;z-index:500;
+    width:66px;height:66px;border-radius:50%;
+    background:var(--orange);color:#fff;border:3px solid #fff;
+    box-shadow:0 3px 10px rgba(0,0,0,.4);
+    display:flex;flex-direction:column;align-items:center;justify-content:center;
+    font-size:24px;line-height:1;cursor:pointer;
+  }
+  .fab small{font-size:9.5px;font-weight:700;margin-top:2px;letter-spacing:.3px;}
+  .fab:active{background:var(--orange-dark);}
+  .fab:disabled{opacity:.6;cursor:not-allowed;}
+  .fab.loading{animation:pulse 1s infinite;}
+  @keyframes pulse{0%{transform:scale(1);}50%{transform:scale(.92);}100%{transform:scale(1);}}
+
+  #listWrap{
+    flex:1 1 auto;
+    min-height:60px;
+    overflow-y:auto;
+    border-top:1px solid var(--gray-border);
+    background:#fff;
+  }
+  #listWrap .empty{
+    padding:14px;
+    font-size:13px;
+    color:var(--muted);
+    text-align:center;
+  }
+  .item{
+    display:flex;
+    align-items:center;
+    gap:8px;
+    padding:8px 12px;
+    border-bottom:1px solid #eee;
+  }
+  .item .badge{
+    flex:0 0 auto;
+    width:22px;height:22px;
+    border-radius:50%;
+    background:var(--green);
+    color:#fff;
+    font-size:11px;
+    font-weight:700;
+    display:flex;align-items:center;justify-content:center;
+  }
+  .item .info{flex:1;min-width:0;}
+  .item .info .name{font-size:13.5px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  .item .info .coord{font-size:11px;color:var(--muted);font-family:monospace;}
+  .item .edit, .item .del{
+    flex:0 0 auto;
+    background:none;border:none;font-size:16px;padding:4px 6px;cursor:pointer;
+  }
+  .item .edit{color:var(--muted);}
+  .item .del{color:#B3261E;font-size:18px;}
+
+  footer{
+    flex:0 0 auto;
+    padding:10px 10px calc(10px + env(safe-area-inset-bottom));
+    border-top:1px solid var(--gray-border);
+    background:#fff;
+  }
+  .countRow{
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    margin-bottom:8px;
+    font-size:12.5px;
+    color:var(--muted);
+  }
+  .countRow b{color:var(--text);}
+  .actions{display:flex;gap:8px;}
+  .actions .btn{flex:1;}
+
+  #xmlPreview{
+    display:none;
+    position:fixed;inset:0;
+    background:rgba(0,0,0,.55);
+    z-index:1000;
+    padding:16px;
+  }
+  #xmlPreview.show{display:flex;flex-direction:column;}
+  #xmlPreview .card{
+    background:#fff;border-radius:10px;padding:14px;
+    display:flex;flex-direction:column;flex:1;min-height:0;
+  }
+  #xmlPreview h3{margin:0 0 8px;font-size:15px;}
+  #xmlPreview textarea{
+    flex:1;min-height:0;width:100%;
+    font-family:monospace;font-size:11.5px;
+    border:1px solid var(--gray-border);border-radius:8px;
+    padding:8px;resize:none;background:var(--gray-bg);
+  }
+  #xmlPreview .closeRow{margin-top:10px;display:flex;gap:8px;}
+  #xmlPreview .closeRow .btn{flex:1;}
+
+  .leaflet-div-icon-parada{
+    background:var(--green);
+    border:2px solid #fff;
+    border-radius:50% 50% 50% 0;
+    transform:rotate(-45deg);
+    width:26px;height:26px;
+    box-shadow:0 1px 3px rgba(0,0,0,.4);
+  }
+  .leaflet-div-icon-parada span{
+    position:absolute;left:0;top:0;width:100%;height:100%;
+    display:flex;align-items:center;justify-content:center;
+    transform:rotate(45deg);
+    color:#fff;font-size:11px;font-weight:700;
+  }
+
+  #toast{
+    position:fixed;left:50%;bottom:16px;transform:translateX(-50%);
+    background:rgba(20,20,20,.92);color:#fff;
+    padding:9px 16px;border-radius:20px;font-size:13px;
+    z-index:2000;opacity:0;pointer-events:none;transition:opacity .25s;
+    max-width:85vw;text-align:center;
+  }
+  #toast.show{opacity:1;}
+</style>
+</head>
+<body>
+
+<header>
+  <h1><span class="brand">Transdata</span> · Marcador de Paradas</h1>
+  <p>Toque no botão 📍 para marcar a Parada na sua localização atual — o nome é preenchido sozinho com o endereço do local (nomes repetidos são ajustados automaticamente). Gere o XML ao final para importar em <b>ITS Gerencial &gt; Cadastro &gt; Paradas &gt; Importar</b>.</p>
+</header>
+
+<div class="toolbar">
+  <input type="text" id="searchInput" placeholder="Buscar endereço ou local...">
+  <button class="btn btn-outline btn-icon" id="btnSearch" title="Buscar">🔎</button>
+  <button class="btn btn-outline btn-icon" id="btnLocate" title="Centralizar na minha localização">🧭</button>
+</div>
+<div id="searchResults"></div>
+
+<div id="mapWrap">
+  <div id="map"></div>
+  <div id="mapFallback">
+    📵 Mapa indisponível sem conexão no momento.<br>
+    Você ainda pode marcar Paradas pelo botão de GPS — elas são salvas normalmente e aparecerão na lista abaixo. O nome do endereço só é preenchido quando houver conexão.
+  </div>
+  <div class="basemapToggle" id="basemapToggle">
+    <button type="button" data-layer="street" class="active">Mapa</button>
+    <button type="button" data-layer="sat">Satélite</button>
+  </div>
+  <button type="button" class="fab" id="btnMarkHere" title="Marcar Parada aqui (GPS)">📍<small>MARCAR</small></button>
+</div>
+
+<div id="listWrap">
+  <div class="empty" id="emptyMsg">Nenhuma Parada adicionada ainda. Toque no botão 📍 ou no mapa para começar.</div>
+</div>
+
+<footer>
+  <div class="countRow">
+    <span><b id="countNum">0</b> Parada(s) adicionada(s)</span>
+    <span id="btnClearAll" style="color:#B3261E;text-decoration:underline;cursor:pointer;">Limpar tudo</span>
+  </div>
+  <div class="actions">
+    <button class="btn btn-outline" id="btnPreview" disabled>Ver XML</button>
+    <button class="btn btn-outline" id="btnShare" disabled>Compartilhar</button>
+    <button class="btn btn-orange" id="btnDownload" disabled>Baixar XML</button>
+  </div>
+</footer>
+
+<div id="xmlPreview">
+  <div class="card">
+    <h3>Pré-visualização do XML</h3>
+    <textarea id="xmlText" readonly></textarea>
+    <div class="closeRow">
+      <button class="btn btn-outline" id="btnCopyXml">Copiar</button>
+      <button class="btn btn-orange" id="btnClosePreview">Fechar</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+(function(){
+  "use strict";
+
+  // ---------- storage ----------
+  var STORAGE_KEY = "transdata_paradas_v1";
+  var paradas = [];
+  try {
+    var saved = localStorage.getItem(STORAGE_KEY);
+    if (saved) paradas = JSON.parse(saved) || [];
+  } catch (e) { paradas = []; }
+
+  function persist() {
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(paradas)); } catch (e) {}
+  }
+
+  // ---------- toast ----------
+  var toastEl = document.getElementById("toast");
+  var toastTimer = null;
+  function toast(msg) {
+    toastEl.textContent = msg;
+    toastEl.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function(){ toastEl.classList.remove("show"); }, 3200);
+  }
+
+  function fmt(n) { return Number(n).toFixed(8); }
+
+  function escapeHtml(s) {
+    return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  }
+
+  // ---------- name de-duplication (enforced locally, while we're building this list) ----------
+  function uniqueName(baseName, excludeId) {
+    var base = (baseName || "Parada sem endereço").trim();
+    var name = base;
+    var n = 2;
+    function taken(candidate) {
+      var c = candidate.trim().toLowerCase();
+      return paradas.some(function (p) { return p.id !== excludeId && p.name.trim().toLowerCase() === c; });
+    }
+    while (taken(name)) {
+      name = base + " (" + n + ")";
+      n++;
+    }
+    return name;
+  }
+
+  // ---------- reverse geocoding (Nominatim/OpenStreetMap) ----------
+  function buildNameFromAddress(addr, displayName) {
+    if (addr) {
+      var road = addr.road || addr.pedestrian || addr.footway || addr.residential || addr.street;
+      var num = addr.house_number;
+      if (road && num) return road + ", " + num;
+      if (road) return road;
+      var place = addr.suburb || addr.neighbourhood || addr.village || addr.town ||
+        addr.city_district || addr.municipality || addr.city;
+      if (place) return place;
+    }
+    if (displayName) return displayName.split(",")[0];
+    return null;
+  }
+
+  function reverseGeocode(lat, lng) {
+    var url = "https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=" + lat +
+      "&lon=" + lng + "&addressdetails=1&zoom=18&accept-language=pt-BR";
+    var controller = (typeof AbortController !== "undefined") ? new AbortController() : null;
+    var timeoutId = controller ? setTimeout(function () { controller.abort(); }, 8000) : null;
+    return fetch(url, controller ? { signal: controller.signal } : {})
+      .then(function (r) { if (timeoutId) clearTimeout(timeoutId); return r.json(); })
+      .then(function (data) { return buildNameFromAddress(data && data.address, data && data.display_name); })
+      .catch(function () { return null; });
+  }
+
+  // ---------- add a point: reverse-geocode for the name, de-duplicate, store ----------
+  function addPoint(lat, lng, accuracy) {
+    toast("Localizando endereço...");
+    reverseGeocode(lat, lng).then(function (resolved) {
+      var finalName = uniqueName(resolved || "Parada sem endereço", null);
+      paradas.push({
+        id: Date.now() + "_" + Math.random().toString(36).slice(2, 7),
+        name: finalName,
+        lat: lat,
+        lng: lng
+      });
+      refreshAll();
+      var accTxt = (accuracy != null) ? "  (precisão ~" + Math.round(accuracy) + "m)" : "";
+      toast("Parada adicionada: " + finalName + accTxt);
+    });
+  }
+
+  function renameParada(id) {
+    var p = paradas.find(function (x) { return x.id === id; });
+    if (!p) return;
+    var novo = prompt("Nome da Parada:", p.name);
+    if (novo === null) return;
+    novo = novo.trim();
+    if (!novo) { toast("Nome não pode ficar em branco."); return; }
+    p.name = uniqueName(novo, p.id);
+    refreshAll();
+  }
+
+  function removeParada(id) {
+    paradas = paradas.filter(function (p) { return p.id !== id; });
+    refreshAll();
+  }
+
+  document.getElementById("btnClearAll").addEventListener("click", function () {
+    if (paradas.length === 0) return;
+    if (confirm("Remover todas as " + paradas.length + " Parada(s) adicionadas?")) {
+      paradas = [];
+      refreshAll();
+    }
+  });
+
+  // ---------- map (degrades gracefully if Leaflet/tiles can't load — e.g. no signal in the field) ----------
+  var mapAvailable = false;
+  var map = null, confirmedLayer = null, streetLayer = null, satLayer = null;
+  var myLocationMarker = null;
+
+  function makeParadaIcon(n) {
+    return L.divIcon({
+      className: "",
+      html: '<div class="leaflet-div-icon-parada"><span>' + n + "</span></div>",
+      iconSize: [26, 26],
+      iconAnchor: [13, 26]
+    });
+  }
+
+  try {
+    if (typeof L === "undefined") throw new Error("Leaflet não carregado");
+
+    delete L.Icon.Default.prototype._getIconUrl;
+    L.Icon.Default.mergeOptions({
+      iconRetinaUrl: "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/images/marker-icon-2x.png",
+      iconUrl: "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/images/marker-icon.png",
+      shadowUrl: "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/images/marker-shadow.png"
+    });
+
+    // Ponto de partida: São Gabriel do Oeste/MS (a busca ou o GPS recentralizam conforme a cidade do mapeamento)
+    map = L.map("map", { zoomControl: true }).setView([-19.4047, -54.5583], 14);
+
+    streetLayer = L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      maxZoom: 19,
+      attribution: "&copy; <a href=\"https://www.openstreetmap.org/copyright\">OpenStreetMap</a> contributors"
+    }).addTo(map);
+
+    satLayer = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", {
+      maxZoom: 19,
+      attribution: "Tiles &copy; Esri"
+    });
+
+    confirmedLayer = L.layerGroup().addTo(map);
+
+    map.on("click", function (e) { addPoint(e.latlng.lat, e.latlng.lng, null); });
+
+    mapAvailable = true;
+  } catch (e) {
+    mapAvailable = false;
+  }
+
+  if (!mapAvailable) {
+    document.getElementById("mapFallback").style.display = "flex";
+    document.getElementById("basemapToggle").style.display = "none";
+  } else {
+    document.querySelectorAll("#basemapToggle button").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        document.querySelectorAll("#basemapToggle button").forEach(function (b) { b.classList.remove("active"); });
+        btn.classList.add("active");
+        if (btn.dataset.layer === "sat") {
+          map.removeLayer(streetLayer);
+          satLayer.addTo(map);
+        } else {
+          map.removeLayer(satLayer);
+          streetLayer.addTo(map);
+        }
+      });
+    });
+  }
+
+  // ---------- rendering ----------
+  function renderMarkers() {
+    if (!mapAvailable) return;
+    confirmedLayer.clearLayers();
+    paradas.forEach(function (p, idx) {
+      var m = L.marker([p.lat, p.lng], { icon: makeParadaIcon(idx + 1), draggable: true });
+      m.bindPopup("<b>" + escapeHtml(p.name) + "</b><br>" + fmt(p.lat) + ", " + fmt(p.lng) + "<br><i>arraste para ajustar a posição</i>");
+      m.on("dragend", function () {
+        var ll = m.getLatLng();
+        p.lat = ll.lat;
+        p.lng = ll.lng;
+        renderList();
+        persist();
+      });
+      confirmedLayer.addLayer(m);
+    });
+  }
+
+  function renderList() {
+    var wrap = document.getElementById("listWrap");
+    wrap.innerHTML = "";
+    if (paradas.length === 0) {
+      var empty = document.createElement("div");
+      empty.className = "empty";
+      empty.id = "emptyMsg";
+      empty.textContent = "Nenhuma Parada adicionada ainda. Toque no botão 📍 ou no mapa para começar.";
+      wrap.appendChild(empty);
+    } else {
+      paradas.forEach(function (p, idx) {
+        var row = document.createElement("div");
+        row.className = "item";
+        row.innerHTML =
+          '<div class="badge">' + (idx + 1) + "</div>" +
+          '<div class="info"><div class="name"></div><div class="coord"></div></div>' +
+          '<button class="edit" title="Renomear">✏️</button>' +
+          '<button class="del" title="Remover">✕</button>';
+        row.querySelector(".name").textContent = p.name;
+        row.querySelector(".coord").textContent = fmt(p.lat) + ", " + fmt(p.lng);
+        row.querySelector(".edit").addEventListener("click", function () { renameParada(p.id); });
+        row.querySelector(".del").addEventListener("click", function () { removeParada(p.id); });
+        row.addEventListener("click", function (ev) {
+          if (ev.target.classList.contains("del") || ev.target.classList.contains("edit")) return;
+          if (mapAvailable) map.flyTo([p.lat, p.lng], Math.max(map.getZoom(), 16));
+        });
+        wrap.appendChild(row);
+      });
+    }
+
+    document.getElementById("countNum").textContent = String(paradas.length);
+    var hasItems = paradas.length > 0;
+    document.getElementById("btnPreview").disabled = !hasItems;
+    document.getElementById("btnDownload").disabled = !hasItems;
+    document.getElementById("btnShare").disabled = !hasItems || !shareSupported();
+  }
+
+  function refreshAll() {
+    renderMarkers();
+    renderList();
+    persist();
+  }
+
+  // ---------- GPS capture ----------
+  function captureGPS(onSuccess, onError) {
+    if (!navigator.geolocation) { onError({ code: 0, message: "no geolocation" }); return; }
+    navigator.geolocation.getCurrentPosition(onSuccess, onError, {
+      enableHighAccuracy: true,
+      timeout: 20000,
+      maximumAge: 0
+    });
+  }
+
+  var btnMarkHere = document.getElementById("btnMarkHere");
+  btnMarkHere.addEventListener("click", function () {
+    if (!navigator.geolocation) { toast("Geolocalização não suportada neste navegador."); return; }
+    btnMarkHere.disabled = true;
+    btnMarkHere.classList.add("loading");
+    toast("Obtendo sua localização...");
+    captureGPS(
+      function (pos) {
+        btnMarkHere.disabled = false;
+        btnMarkHere.classList.remove("loading");
+        if (mapAvailable) map.setView([pos.coords.latitude, pos.coords.longitude], Math.max(map.getZoom(), 17));
+        addPoint(pos.coords.latitude, pos.coords.longitude, pos.coords.accuracy);
+      },
+      function () {
+        btnMarkHere.disabled = false;
+        btnMarkHere.classList.remove("loading");
+        toast("Não foi possível obter sua localização. Verifique o GPS/permissão do navegador.");
+      }
+    );
+  });
+
+  document.getElementById("btnLocate").addEventListener("click", function () {
+    if (!navigator.geolocation) { toast("Geolocalização não suportada neste navegador."); return; }
+    toast("Obtendo localização...");
+    captureGPS(
+      function (pos) {
+        var lat = pos.coords.latitude, lng = pos.coords.longitude;
+        if (mapAvailable) {
+          map.setView([lat, lng], 17);
+          if (myLocationMarker) map.removeLayer(myLocationMarker);
+          myLocationMarker = L.circleMarker([lat, lng], {
+            radius: 8, color: "#1A73E8", fillColor: "#4285F4", fillOpacity: 0.9, weight: 2
+          }).addTo(map).bindPopup("Você está aqui");
+        } else {
+          toast("Localização obtida, mas o mapa está indisponível no momento.");
+        }
+      },
+      function () { toast("Não foi possível obter sua localização."); }
+    );
+  });
+
+  // ---------- search (Nominatim / OpenStreetMap) ----------
+  var resultsEl = document.getElementById("searchResults");
+
+  function doSearch() {
+    var q = document.getElementById("searchInput").value.trim();
+    if (!q) return;
+    resultsEl.innerHTML = '<div>Buscando...</div>';
+    resultsEl.classList.add("show");
+    fetch("https://nominatim.openstreetmap.org/search?format=json&limit=6&q=" + encodeURIComponent(q))
+      .then(function (r) { return r.json(); })
+      .then(function (data) {
+        resultsEl.innerHTML = "";
+        if (!data || data.length === 0) {
+          resultsEl.innerHTML = '<div>Nenhum resultado encontrado.</div>';
+          return;
+        }
+        data.forEach(function (item) {
+          var div = document.createElement("div");
+          div.textContent = item.display_name;
+          div.addEventListener("click", function () {
+            if (mapAvailable) map.flyTo([parseFloat(item.lat), parseFloat(item.lon)], 17);
+            resultsEl.classList.remove("show");
+          });
+          resultsEl.appendChild(div);
+        });
+      })
+      .catch(function () {
+        resultsEl.innerHTML = '<div>Busca indisponível no momento. Verifique sua conexão.</div>';
+      });
+  }
+
+  document.getElementById("btnSearch").addEventListener("click", doSearch);
+  document.getElementById("searchInput").addEventListener("keydown", function (e) {
+    if (e.key === "Enter") doSearch();
+  });
+
+  // ---------- XML generation (layout validado: KML, Longitude,Latitude, 1 Placemark por Parada) ----------
+  function escapeXml(s) {
+    return String(s)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&apos;");
+  }
+
+  function buildXML() {
+    var lines = [];
+    lines.push('<?xml version="1.0" encoding="UTF-8"?>');
+    lines.push('<kml xmlns="http://www.opengis.net/kml/2.2" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">');
+    lines.push("  <Document>");
+    paradas.forEach(function (p) {
+      lines.push("    <Placemark>");
+      lines.push("      <name>" + escapeXml(p.name) + "</name>");
+      lines.push("      <Point>");
+      lines.push("        <coordinates>" + fmt(p.lng) + "," + fmt(p.lat) + "</coordinates>");
+      lines.push("      </Point>");
+      lines.push("    </Placemark>");
+    });
+    lines.push("  </Document>");
+    lines.push("</kml>");
+    return lines.join("\r\n");
+  }
+
+  function fileName() {
+    var d = new Date();
+    function pad(n) { return (n < 10 ? "0" : "") + n; }
+    return "paradas_importacao_" + d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) +
+      "_" + pad(d.getHours()) + pad(d.getMinutes()) + ".xml";
+  }
+
+  document.getElementById("btnDownload").addEventListener("click", function () {
+    if (paradas.length === 0) return;
+    var xml = buildXML();
+    var blob = new Blob([xml], { type: "application/xml" });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement("a");
+    a.href = url;
+    a.download = fileName();
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(function () { URL.revokeObjectURL(url); }, 2000);
+    toast("Arquivo gerado: " + a.download);
+  });
+
+  // ---------- share ----------
+  function shareSupported() {
+    try {
+      if (!navigator.canShare) return false;
+      var testFile = new File(["x"], "t.xml", { type: "application/xml" });
+      return navigator.canShare({ files: [testFile] });
+    } catch (e) { return false; }
+  }
+
+  document.getElementById("btnShare").addEventListener("click", function () {
+    if (paradas.length === 0) return;
+    var xml = buildXML();
+    var file = new File([xml], fileName(), { type: "application/xml" });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      navigator.share({
+        files: [file],
+        title: "Paradas - importação ITS Gerencial",
+        text: paradas.length + " Parada(s) prontas para importar."
+      }).catch(function () {});
+    } else {
+      toast("Compartilhamento não suportado neste navegador. Use Baixar XML.");
+    }
+  });
+
+  // ---------- preview ----------
+  var previewOverlay = document.getElementById("xmlPreview");
+  document.getElementById("btnPreview").addEventListener("click", function () {
+    document.getElementById("xmlText").value = buildXML();
+    previewOverlay.classList.add("show");
+  });
+  document.getElementById("btnClosePreview").addEventListener("click", function () {
+    previewOverlay.classList.remove("show");
+  });
+  document.getElementById("btnCopyXml").addEventListener("click", function () {
+    var ta = document.getElementById("xmlText");
+    ta.select();
+    try {
+      document.execCommand("copy");
+      toast("XML copiado.");
+    } catch (e) {
+      if (navigator.clipboard) {
+        navigator.clipboard.writeText(ta.value).then(function () { toast("XML copiado."); });
+      }
+    }
+  });
+
+  // ---------- init ----------
+  refreshAll();
+})();
+</script>
+</body>
+</html>
