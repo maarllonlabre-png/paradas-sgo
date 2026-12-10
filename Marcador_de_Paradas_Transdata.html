@@ -344,12 +344,14 @@
     } catch (e) { return []; }
   }
 
-  function saveBackupSnapshot() {
+  function saveBackupSnapshot(xml, xmlFileName) {
     if (paradas.length === 0) return null;
     var list = loadBackups();
     var entry = {
       ts: new Date().toISOString(),
       count: paradas.length,
+      xmlFileName: xmlFileName || fileName(),
+      xml: xml || buildXML(),
       paradas: JSON.parse(JSON.stringify(paradas))
     };
     list.unshift(entry);
@@ -694,11 +696,11 @@
       .replace(/'/g, "&apos;");
   }
 
-  function buildXML() {
+  function buildXMLFor(list) {
     var lines = [];
     lines.push('<kml xmlns="http//www.opengis.net/kml/2.2" xmlnsxsi="http//www.w3.org/2001/XMLSchema-instance">');
     lines.push("<Document>");
-    paradas.forEach(function (p) {
+    list.forEach(function (p) {
       lines.push("<Placemark>");
       lines.push("<name>" + escapeXml(p.name) + "</name>");
       lines.push("<Point>");
@@ -709,6 +711,10 @@
     lines.push("</Document>");
     lines.push("</kml>");
     return lines.join("\r\n");
+  }
+
+  function buildXML() {
+    return buildXMLFor(paradas);
   }
 
   function fileName() {
@@ -734,9 +740,12 @@
     if (paradas.length === 0) return;
     var xml = buildXML();
     var name = fileName();
+    var qtd = paradas.length;
     downloadBlob(xml, name, "application/xml");
-    saveBackupSnapshot();
-    toast("Arquivo gerado: " + name + " (backup salvo)");
+    saveBackupSnapshot(xml, name);
+    paradas = [];
+    refreshAll();
+    toast(qtd + " Parada(s) exportada(s) e arquivada(s) em Backups. Lista pronta para o próximo lote.");
   });
 
   // ---------- share ----------
@@ -829,11 +838,11 @@
     backupsOverlay.classList.remove("show");
   });
   document.getElementById("btnExportBackupNow").addEventListener("click", function () {
-    var entry = saveBackupSnapshot();
-    if (!entry) { toast("Não há Paradas para fazer backup."); return; }
+    if (paradas.length === 0) { toast("Não há Paradas para fazer backup."); return; }
+    var entry = saveBackupSnapshot(buildXML(), fileName());
     downloadBlob(JSON.stringify(entry, null, 2), backupFileNameFor(entry.ts), "application/json");
     renderBackupsList();
-    toast("Backup exportado.");
+    toast("Backup exportado (pontos atuais continuam na lista).");
   });
 
   document.getElementById("backupsList").addEventListener("click", function (e) {
@@ -843,8 +852,10 @@
     var entry = list[parseInt(btn.dataset.idx, 10)];
     if (!entry) return;
     if (btn.dataset.action === "baixar") {
-      downloadBlob(JSON.stringify(entry, null, 2), backupFileNameFor(entry.ts), "application/json");
-      toast("Backup baixado.");
+      var xmlContent = entry.xml || buildXMLFor(entry.paradas);
+      var xmlName = entry.xmlFileName || backupFileNameFor(entry.ts).replace(".json", ".xml");
+      downloadBlob(xmlContent, xmlName, "application/xml");
+      toast("XML do backup baixado: " + xmlName);
     } else if (btn.dataset.action === "restaurar") {
       if (confirm("Isso vai substituir os " + paradas.length + " ponto(s) atuais pelos " + entry.count + " do backup de " + formatBackupDate(entry.ts) + ". Continuar?")) {
         paradas = JSON.parse(JSON.stringify(entry.paradas));
