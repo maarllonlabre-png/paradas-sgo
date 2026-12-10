@@ -94,7 +94,7 @@
   }
   #searchResults div:active{background:var(--gray-bg);}
 
-  #mapWrap{position:relative;flex:1 1 auto;min-height:0;background:var(--gray-bg);}
+  #mapWrap{position:relative;flex:1 1 auto;min-height:140px;background:var(--gray-bg);}
   #map{position:absolute;inset:0;}
 
   #mapFallback{
@@ -133,8 +133,8 @@
   @keyframes pulse{0%{transform:scale(1);}50%{transform:scale(.92);}100%{transform:scale(1);}}
 
   #listWrap{
-    flex:1 1 auto;
-    min-height:60px;
+    flex:0 1 190px;
+    min-height:70px;
     overflow-y:auto;
     border-top:1px solid var(--gray-border);
     background:#fff;
@@ -247,7 +247,7 @@
 
 <header>
   <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
-    <h1><span class="brand">Transdata</span> · Marcador de Paradas <span id="verTag" style="font-size:9px;font-weight:400;color:var(--muted);vertical-align:middle;">v1</span></h1>
+    <h1><span class="brand">Transdata</span> · Marcador de Paradas <span id="verTag" style="font-size:9px;font-weight:400;color:var(--muted);vertical-align:middle;">v3</span></h1>
     <button type="button" id="btnInfo" class="btn btn-outline btn-icon" style="padding:4px 9px;font-size:13px;flex:0 0 auto;" title="Como usar">ⓘ</button>
   </div>
   <p id="infoText" style="display:none;">Toque no botão 📍 para marcar a Parada na sua localização atual — o nome é preenchido sozinho com o endereço do local (nomes repetidos são ajustados automaticamente). Gere o XML ao final para importar em <b>ITS Gerencial &gt; Cadastro &gt; Paradas &gt; Importar</b>.</p>
@@ -257,6 +257,7 @@
   <input type="text" id="searchInput" placeholder="Buscar endereço ou local...">
   <button class="btn btn-outline btn-icon" id="btnSearch" title="Buscar">🔎</button>
   <button class="btn btn-outline btn-icon" id="btnLocate" title="Centralizar na minha localização">🧭</button>
+  <button class="btn btn-outline btn-icon" id="btnAccSettings" title="Ajustar precisão mínima exigida">🎯</button>
 </div>
 <div id="searchResults"></div>
 
@@ -299,6 +300,23 @@
     <div class="closeRow">
       <button class="btn btn-outline" id="btnCopyXml">Copiar</button>
       <button class="btn btn-orange" id="btnClosePreview">Fechar</button>
+    </div>
+  </div>
+</div>
+
+<div id="accSettingsPanel" class="overlay">
+  <div class="card" style="flex:0 0 auto;">
+    <h3>Precisão mínima exigida para marcar</h3>
+    <p style="font-size:12.5px;color:var(--muted);margin:0 0 10px;">
+      Quanto menor o valor, mais exato o ponto, mas mais tempo (ou uma parada breve) pode ser necessário para o GPS atingir essa precisão. Em movimento, costuma ser mais difícil ficar abaixo de 5-8m.
+    </p>
+    <div style="display:flex;align-items:center;gap:10px;margin-bottom:14px;">
+      <input type="number" id="accLimitInput" min="3" max="100" step="1" style="width:90px;padding:9px 10px;font-size:16px;border:1px solid var(--gray-border);border-radius:8px;background:var(--gray-bg);">
+      <span style="font-size:14px;color:var(--text);">metros</span>
+    </div>
+    <div class="closeRow">
+      <button class="btn btn-outline" id="btnCancelAccSettings">Cancelar</button>
+      <button class="btn btn-orange" id="btnSaveAccSettings">Salvar</button>
     </div>
   </div>
 </div>
@@ -452,7 +470,8 @@
         id: Date.now() + "_" + Math.random().toString(36).slice(2, 7),
         name: finalName,
         lat: lat,
-        lng: lng
+        lng: lng,
+        accuracy: (accuracy != null) ? accuracy : null
       });
       refreshAll();
       var accTxt = (accuracy != null) ? "  (precisão ~" + Math.round(accuracy) + "m)" : "";
@@ -564,7 +583,8 @@
     confirmedLayer.clearLayers();
     paradas.forEach(function (p, idx) {
       var m = L.marker([p.lat, p.lng], { icon: makeParadaIcon(idx + 1), draggable: true });
-      m.bindPopup("<b>" + escapeHtml(p.name) + "</b><br>" + fmt(p.lat) + ", " + fmt(p.lng) + "<br><i>arraste para ajustar a posição</i>");
+      var accHtml = (p.accuracy != null) ? ("<br>Precisão do GPS: ±" + Math.round(p.accuracy) + "m") : "";
+      m.bindPopup("<b>" + escapeHtml(p.name) + "</b><br>" + fmt(p.lat) + ", " + fmt(p.lng) + accHtml + "<br><i>arraste para ajustar a posição</i>");
       m.on("dragend", function () {
         var ll = m.getLatLng();
         p.lat = ll.lat;
@@ -595,7 +615,8 @@
           '<button class="edit" title="Renomear">✏️</button>' +
           '<button class="del" title="Remover">✕</button>';
         row.querySelector(".name").textContent = p.name;
-        row.querySelector(".coord").textContent = fmt(p.lat) + ", " + fmt(p.lng);
+        var accSuffix = (p.accuracy != null) ? ("  ·  GPS ±" + Math.round(p.accuracy) + "m") : "";
+        row.querySelector(".coord").textContent = fmt(p.lat) + ", " + fmt(p.lng) + accSuffix;
         row.querySelector(".edit").addEventListener("click", function () { renameParada(p.id); });
         row.querySelector(".del").addEventListener("click", function () { removeParada(p.id); });
         row.addEventListener("click", function (ev) {
@@ -619,55 +640,130 @@
     persist();
   }
 
-  // ---------- GPS capture ----------
-  function captureGPS(onSuccess, onError) {
-    if (!navigator.geolocation) { onError({ code: 0, message: "no geolocation" }); return; }
-    navigator.geolocation.getCurrentPosition(onSuccess, onError, {
-      enableHighAccuracy: true,
-      timeout: 20000,
-      maximumAge: 0
-    });
-  }
+  // ---------- GPS: contínuo, com marcador de "você está aqui" e exigência de precisão ----------
+  var ACC_LIMIT_KEY = "transdata_accuracy_limit_v1";
+  var ACCURACY_LIMIT = 5; // metros — padrão; ajustável pelo usuário no botão 🎯
+  try {
+    var savedLimit = parseFloat(localStorage.getItem(ACC_LIMIT_KEY));
+    if (!isNaN(savedLimit) && savedLimit >= 3 && savedLimit <= 100) ACCURACY_LIMIT = savedLimit;
+  } catch (e) {}
+  var currentPos = null;   // { lat, lng, accuracy, ts } — atualizado o tempo todo pelo watchPosition
+  var firstFixCentered = false;
+  var lastGeoErrorToast = 0;
 
   var btnMarkHere = document.getElementById("btnMarkHere");
-  btnMarkHere.addEventListener("click", function () {
-    if (!navigator.geolocation) { toast("Geolocalização não suportada neste navegador."); return; }
-    btnMarkHere.disabled = true;
-    btnMarkHere.classList.add("loading");
-    toast("Obtendo sua localização...");
-    captureGPS(
+  var btnMarkHereSmall = btnMarkHere.querySelector("small");
+
+  function updateMyLocationMarker() {
+    if (!mapAvailable || !currentPos) return;
+    var latlng = [currentPos.lat, currentPos.lng];
+    var popupHtml = "Você está aqui (±" + Math.round(currentPos.accuracy) + "m)";
+    if (myLocationMarker) {
+      myLocationMarker.setLatLng(latlng);
+      myLocationMarker.setPopupContent(popupHtml);
+    } else {
+      myLocationMarker = L.circleMarker(latlng, {
+        radius: 8, color: "#1A73E8", fillColor: "#4285F4", fillOpacity: 0.9, weight: 2
+      }).addTo(map).bindPopup(popupHtml);
+    }
+    if (!firstFixCentered) {
+      firstFixCentered = true;
+      map.setView(latlng, 17);
+    }
+  }
+
+  function updateMarkHereButton() {
+    if (!currentPos) {
+      btnMarkHere.disabled = true;
+      btnMarkHere.classList.add("loading");
+      btnMarkHereSmall.textContent = "BUSCANDO GPS";
+      return;
+    }
+    var acc = Math.round(currentPos.accuracy);
+    if (currentPos.accuracy > ACCURACY_LIMIT) {
+      btnMarkHere.disabled = true;
+      btnMarkHere.classList.add("loading");
+      btnMarkHereSmall.textContent = "±" + acc + "m";
+    } else {
+      btnMarkHere.disabled = false;
+      btnMarkHere.classList.remove("loading");
+      btnMarkHereSmall.textContent = "MARCAR";
+    }
+  }
+
+  function startGeoWatch() {
+    if (!navigator.geolocation) {
+      toast("Geolocalização não suportada neste navegador.");
+      updateMarkHereButton();
+      return;
+    }
+    navigator.geolocation.watchPosition(
       function (pos) {
-        btnMarkHere.disabled = false;
-        btnMarkHere.classList.remove("loading");
-        if (mapAvailable) map.setView([pos.coords.latitude, pos.coords.longitude], Math.max(map.getZoom(), 17));
-        addPoint(pos.coords.latitude, pos.coords.longitude, pos.coords.accuracy);
+        currentPos = {
+          lat: pos.coords.latitude,
+          lng: pos.coords.longitude,
+          accuracy: pos.coords.accuracy,
+          ts: Date.now()
+        };
+        updateMyLocationMarker();
+        updateMarkHereButton();
       },
       function () {
-        btnMarkHere.disabled = false;
-        btnMarkHere.classList.remove("loading");
-        toast("Não foi possível obter sua localização. Verifique o GPS/permissão do navegador.");
-      }
+        currentPos = null;
+        updateMarkHereButton();
+        var now = Date.now();
+        if (now - lastGeoErrorToast > 15000) {
+          lastGeoErrorToast = now;
+          toast("Sem sinal de GPS no momento. Verifique a permissão de localização do navegador.");
+        }
+      },
+      { enableHighAccuracy: true, maximumAge: 0, timeout: 30000 }
     );
+  }
+
+  updateMarkHereButton();
+  startGeoWatch();
+
+  btnMarkHere.addEventListener("click", function () {
+    if (!currentPos) { toast("Aguardando sinal de GPS..."); return; }
+    if (currentPos.accuracy > ACCURACY_LIMIT) {
+      toast("Sinal ainda impreciso (±" + Math.round(currentPos.accuracy) + "m). Aguarde ficar ±" + ACCURACY_LIMIT + "m ou melhor.");
+      return;
+    }
+    if (mapAvailable) map.setView([currentPos.lat, currentPos.lng], Math.max(map.getZoom(), 17));
+    addPoint(currentPos.lat, currentPos.lng, currentPos.accuracy);
   });
 
   document.getElementById("btnLocate").addEventListener("click", function () {
-    if (!navigator.geolocation) { toast("Geolocalização não suportada neste navegador."); return; }
-    toast("Obtendo localização...");
-    captureGPS(
-      function (pos) {
-        var lat = pos.coords.latitude, lng = pos.coords.longitude;
-        if (mapAvailable) {
-          map.setView([lat, lng], 17);
-          if (myLocationMarker) map.removeLayer(myLocationMarker);
-          myLocationMarker = L.circleMarker([lat, lng], {
-            radius: 8, color: "#1A73E8", fillColor: "#4285F4", fillOpacity: 0.9, weight: 2
-          }).addTo(map).bindPopup("Você está aqui");
-        } else {
-          toast("Localização obtida, mas o mapa está indisponível no momento.");
-        }
-      },
-      function () { toast("Não foi possível obter sua localização."); }
-    );
+    if (!currentPos) { toast("Aguardando sinal de GPS..."); return; }
+    if (mapAvailable) {
+      map.setView([currentPos.lat, currentPos.lng], 17);
+    } else {
+      toast("Mapa indisponível no momento.");
+    }
+  });
+
+  // ---------- ajuste da precisão mínima exigida ----------
+  var accSettingsOverlay = document.getElementById("accSettingsPanel");
+  var accLimitInput = document.getElementById("accLimitInput");
+  document.getElementById("btnAccSettings").addEventListener("click", function () {
+    accLimitInput.value = ACCURACY_LIMIT;
+    accSettingsOverlay.classList.add("show");
+  });
+  document.getElementById("btnCancelAccSettings").addEventListener("click", function () {
+    accSettingsOverlay.classList.remove("show");
+  });
+  document.getElementById("btnSaveAccSettings").addEventListener("click", function () {
+    var v = parseFloat(accLimitInput.value);
+    if (isNaN(v) || v < 3 || v > 100) {
+      toast("Informe um valor entre 3 e 100 metros.");
+      return;
+    }
+    ACCURACY_LIMIT = v;
+    try { localStorage.setItem(ACC_LIMIT_KEY, String(v)); } catch (e) {}
+    updateMarkHereButton();
+    accSettingsOverlay.classList.remove("show");
+    toast("Precisão mínima agora é ±" + v + "m.");
   });
 
   // ---------- search (Nominatim / OpenStreetMap) ----------
