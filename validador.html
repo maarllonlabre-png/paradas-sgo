@@ -1,0 +1,693 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Validador de Paradas — Transdata</title>
+<link rel="icon" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0naHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmcnIHZpZXdCb3g9JzAgMCA2NCA2NCc+CjxjaXJjbGUgY3g9JzMyJyBjeT0nMzInIHI9JzMyJyBmaWxsPScjRTg2MDBDJy8+CjxwYXRoIGQ9J00zMiAxNGMtNy4yIDAtMTMgNS44LTEzIDEzIDAgOS43IDEzIDIzIDEzIDIzczEzLTEzLjMgMTMtMjNjMC03LjItNS44LTEzLTEzLTEzeicgZmlsbD0nI2ZmZicvPgo8Y2lyY2xlIGN4PSczMicgY3k9JzI3JyByPSc1LjUnIGZpbGw9JyNFODYwMEMnLz4KPC9zdmc+">
+<meta name="theme-color" content="#E8600C">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" />
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet.markercluster/1.5.3/MarkerCluster.css" />
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet.markercluster/1.5.3/MarkerCluster.Default.css" />
+<style>
+  :root{
+    --orange:#E8600C;
+    --orange-dark:#B84508;
+    --orange-tint:#FFF1E6;
+    --gray-bg:#F5F5F5;
+    --gray-border:#D9D9D9;
+    --text:#2A2A2A;
+    --muted:#6B6B6B;
+    --green:#1E8E3E;
+    --flag:#B3261E;
+  }
+  *{box-sizing:border-box;}
+  html,body{height:100%;margin:0;padding:0;}
+  body{
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    color:var(--text);
+    display:flex;
+    flex-direction:column;
+    height:100vh;
+    height:100dvh;
+    overflow:hidden;
+    background:#fff;
+  }
+  header{
+    background:#fff;
+    padding:10px 14px 8px;
+    border-bottom:1px solid var(--gray-border);
+    flex:0 0 auto;
+  }
+  header h1{margin:0;font-size:16px;font-weight:700;color:var(--text);}
+  header h1 .brand{color:var(--orange);}
+  header p{margin:2px 0 0;font-size:11.5px;color:var(--muted);}
+  header a.back{font-size:11.5px;color:var(--orange);text-decoration:underline;}
+
+  .toolbar{
+    flex:0 0 auto;
+    padding:8px 10px;
+    display:flex;
+    flex-wrap:wrap;
+    gap:6px;
+    background:#fff;
+    border-bottom:1px solid var(--gray-border);
+  }
+  .btn{
+    border:none;border-radius:8px;padding:9px 12px;font-size:13px;font-weight:600;
+    cursor:pointer;white-space:nowrap;
+  }
+  .btn-icon{padding:9px 11px;font-size:15px;line-height:1;}
+  .btn-orange{background:var(--orange);color:#fff;}
+  .btn-orange:active{background:var(--orange-dark);}
+  .btn-outline{background:#fff;color:var(--text);border:1px solid var(--gray-border);}
+  .btn-outline:active{background:var(--gray-bg);}
+  .btn:disabled{opacity:.45;cursor:not-allowed;}
+  .btn.flex1{flex:1;}
+
+  #filterRow{flex:0 0 auto;padding:0 10px 8px;background:#fff;}
+  #filterInput{
+    width:100%;padding:8px 10px;font-size:13px;
+    border:1px solid var(--gray-border);border-radius:8px;background:var(--gray-bg);
+  }
+
+  #mapWrap{position:relative;flex:1 1 auto;min-height:160px;background:var(--gray-bg);}
+  #map{position:absolute;inset:0;}
+  #mapFallback{
+    position:absolute;inset:0;display:none;align-items:center;justify-content:center;
+    text-align:center;padding:24px;font-size:13px;color:var(--muted);background:var(--gray-bg);
+  }
+
+  #listWrap{
+    flex:0 1 230px;
+    min-height:80px;
+    overflow-y:auto;
+    border-top:1px solid var(--gray-border);
+    background:#fff;
+  }
+  #listWrap .empty{padding:16px;font-size:13px;color:var(--muted);text-align:center;}
+  .item{
+    display:flex;align-items:center;gap:8px;padding:8px 12px;border-bottom:1px solid #eee;
+  }
+  .item.flagged{background:#FFF8EC;border-left:3px solid #E8A000;}
+  .item .badge{
+    flex:0 0 auto;width:22px;height:22px;border-radius:50%;background:var(--green);
+    color:#fff;font-size:11px;font-weight:700;display:flex;align-items:center;justify-content:center;
+  }
+  .item .info{flex:1;min-width:0;}
+  .item .info .name{font-size:13.5px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  .item .info .coord{font-size:11px;color:var(--muted);font-family:monospace;}
+  .item .info .src{font-size:10.5px;color:var(--muted);}
+  .item .info .flagTxt{font-size:11px;color:var(--flag);font-weight:600;}
+  .item .edit, .item .del{
+    flex:0 0 auto;background:none;border:none;font-size:16px;padding:4px 6px;cursor:pointer;
+  }
+  .item .edit{color:var(--muted);}
+  .item .del{color:var(--flag);font-size:17px;}
+
+  footer{
+    flex:0 0 auto;
+    padding:10px 10px calc(10px + env(safe-area-inset-bottom));
+    border-top:1px solid var(--gray-border);
+    background:#fff;
+  }
+  .countRow{
+    display:flex;align-items:center;justify-content:space-between;
+    margin-bottom:8px;font-size:12.5px;color:var(--muted);
+  }
+  .countRow b{color:var(--text);}
+  .actions{display:flex;gap:8px;}
+  .actions .btn{flex:1;}
+
+  .overlay{
+    display:none;position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:1000;padding:16px;
+  }
+  .overlay.show{display:flex;flex-direction:column;}
+  .overlay .card{
+    background:#fff;border-radius:10px;padding:14px;
+    display:flex;flex-direction:column;flex:1;min-height:0;
+  }
+  .overlay h3{margin:0 0 8px;font-size:15px;}
+  .overlay .closeRow{margin-top:10px;display:flex;gap:8px;}
+  .overlay .closeRow .btn{flex:1;}
+
+  #undoBar{
+    position:fixed;left:50%;bottom:16px;transform:translateX(-50%);
+    background:rgba(20,20,20,.92);color:#fff;padding:9px 10px 9px 16px;border-radius:24px;
+    font-size:13px;z-index:2000;display:none;align-items:center;gap:10px;max-width:90vw;
+  }
+  #undoBar.show{display:flex;}
+  #undoBar button{
+    background:#fff;color:#111;border:none;border-radius:16px;padding:6px 12px;font-weight:700;
+    font-size:12.5px;cursor:pointer;
+  }
+
+  #toast{
+    position:fixed;left:50%;bottom:16px;transform:translateX(-50%);
+    background:rgba(20,20,20,.92);color:#fff;padding:9px 16px;border-radius:20px;font-size:13px;
+    z-index:2000;opacity:0;pointer-events:none;transition:opacity .25s;max-width:85vw;text-align:center;
+  }
+  #toast.show{opacity:1;}
+
+  .leaflet-div-icon-parada{
+    background:var(--green);border:2px solid #fff;border-radius:50% 50% 50% 0;
+    transform:rotate(-45deg);width:24px;height:24px;box-shadow:0 1px 3px rgba(0,0,0,.4);
+  }
+  .leaflet-div-icon-parada.flagged{background:#E8A000;}
+  .leaflet-div-icon-parada span{
+    position:absolute;left:0;top:0;width:100%;height:100%;
+    display:flex;align-items:center;justify-content:center;transform:rotate(45deg);
+    color:#fff;font-size:10px;font-weight:700;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+    <h1><span class="brand">Transdata</span> · Validador de Paradas <span style="font-size:9px;font-weight:400;color:var(--muted);">v1</span></h1>
+    <a class="back" href="Marcador_de_Paradas_Transdata.html">← Marcador</a>
+  </div>
+  <p>Carregue os XMLs gerados hoje (ou os backups salvos neste aparelho), confira os pontos no mapa, edite nomes e remova o que não deve ir para a importação. No fim, gere 1 arquivo único no formato do ITS Gerencial.</p>
+</header>
+
+<div class="toolbar">
+  <input type="file" id="fileInput" accept=".xml" multiple style="display:none;">
+  <button type="button" class="btn btn-outline" id="btnLoadFiles">📂 Carregar arquivos XML</button>
+  <button type="button" class="btn btn-outline" id="btnLoadDeviceBackups">📦 Carregar backups deste aparelho</button>
+  <span id="btnClearAllV" style="margin-left:auto;align-self:center;color:#B3261E;text-decoration:underline;cursor:pointer;font-size:12.5px;">Limpar tudo</span>
+</div>
+
+<div id="filterRow">
+  <input type="text" id="filterInput" placeholder="Filtrar por nome na lista...">
+</div>
+
+<div id="mapWrap">
+  <div id="map"></div>
+  <div id="mapFallback">📵 Mapa indisponível sem conexão no momento. A lista abaixo continua funcionando normalmente.</div>
+</div>
+
+<div id="listWrap">
+  <div class="empty" id="emptyMsg">Nenhum ponto carregado ainda. Use os botões acima para carregar os XMLs do dia.</div>
+</div>
+
+<footer>
+  <div class="countRow">
+    <span><b id="countNum">0</b> ponto(s) carregado(s) <span id="flagSummary"></span></span>
+  </div>
+  <div class="actions">
+    <button class="btn btn-outline" id="btnPreview" disabled>Ver XML</button>
+    <button class="btn btn-orange flex1" id="btnExport" disabled>Gerar XML consolidado</button>
+  </div>
+</footer>
+
+<div id="xmlPreview" class="overlay">
+  <div class="card">
+    <h3>Pré-visualização do XML consolidado</h3>
+    <textarea id="xmlText" readonly style="flex:1;min-height:0;width:100%;font-family:monospace;font-size:11.5px;border:1px solid var(--gray-border);border-radius:8px;padding:8px;resize:none;background:var(--gray-bg);"></textarea>
+    <div class="closeRow">
+      <button class="btn btn-outline" id="btnCopyXml">Copiar</button>
+      <button class="btn btn-orange" id="btnClosePreview">Fechar</button>
+    </div>
+  </div>
+</div>
+
+<div id="confirmDeletePanel" class="overlay">
+  <div class="card" style="flex:0 0 auto;">
+    <h3>Excluir este ponto?</h3>
+    <p id="confirmDeleteText" style="font-size:13.5px;line-height:1.4;margin:0 0 14px;"></p>
+    <div class="closeRow">
+      <button class="btn btn-outline" id="btnCancelDelete">Cancelar</button>
+      <button class="btn" id="btnConfirmDelete" style="background:#B3261E;color:#fff;flex:1;">Sim, excluir</button>
+    </div>
+  </div>
+</div>
+
+<div id="confirmClearPanelV" class="overlay">
+  <div class="card" style="flex:0 0 auto;">
+    <h3>Limpar tudo?</h3>
+    <p id="confirmClearTextV" style="font-size:13.5px;line-height:1.4;margin:0 0 14px;"></p>
+    <div class="closeRow">
+      <button class="btn btn-outline" id="btnCancelClearV">Cancelar</button>
+      <button class="btn" id="btnConfirmClearV" style="background:#B3261E;color:#fff;flex:1;">Sim, limpar tudo</button>
+    </div>
+  </div>
+</div>
+
+<div id="undoBar">
+  <span id="undoText"></span>
+  <button type="button" id="btnUndo">Desfazer</button>
+</div>
+
+<div id="toast"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet.markercluster/1.5.3/leaflet.markercluster.js"></script>
+<script>
+(function(){
+  "use strict";
+
+  var STORAGE_KEY = "transdata_validador_pontos_v1";
+  var DEVICE_BACKUP_KEY = "transdata_paradas_backups_v1"; // mesma chave usada pelo Marcador de Paradas (mesma origem no GitHub Pages)
+
+  var pontos = [];
+  try {
+    var saved = localStorage.getItem(STORAGE_KEY);
+    if (saved) pontos = JSON.parse(saved) || [];
+  } catch (e) { pontos = []; }
+
+  function persist() {
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(pontos)); } catch (e) {}
+  }
+
+  // ---------- toast ----------
+  var toastEl = document.getElementById("toast");
+  var toastTimer = null;
+  function toast(msg) {
+    toastEl.textContent = msg;
+    toastEl.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { toastEl.classList.remove("show"); }, 2600);
+  }
+
+  // ---------- helpers (idênticos ao Marcador de Paradas, para garantir o mesmo formato de importação) ----------
+  function fmt(n) { return Number(n).toFixed(8); }
+  function escapeHtml(s) {
+    return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  }
+  function escapeXml(s) {
+    return String(s)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&apos;");
+  }
+  function buildXMLFor(list) {
+    var lines = [];
+    lines.push('<kml xmlns="http//www.opengis.net/kml/2.2" xmlnsxsi="http//www.w3.org/2001/XMLSchema-instance">');
+    lines.push("<Document>");
+    list.forEach(function (p) {
+      lines.push("<Placemark>");
+      lines.push("<name>" + escapeXml(p.name) + "</name>");
+      lines.push("<Point>");
+      lines.push("<coordinates>" + fmt(p.lng) + "," + fmt(p.lat) + "</coordinates>");
+      lines.push("</Point>");
+      lines.push("</Placemark>");
+    });
+    lines.push("</Document>");
+    lines.push("</kml>");
+    return lines.join("\r\n");
+  }
+
+  function downloadBlob(content, name, mime) {
+    var blob = new Blob([content], { type: mime });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement("a");
+    a.href = url;
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(function () { URL.revokeObjectURL(url); }, 2000);
+  }
+
+  function fileName() {
+    var d = new Date();
+    function pad(n) { return (n < 10 ? "0" : "") + n; }
+    return "paradas_consolidado_" + d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) +
+      "_" + pad(d.getHours()) + pad(d.getMinutes()) + ".xml";
+  }
+
+  // ---------- parsing de XML (tolerante ao layout do ITS, que não é XML 100% padrão) ----------
+  function parseKmlText(text) {
+    var out = [];
+    try {
+      var doc = new DOMParser().parseFromString(text, "application/xml");
+      if (doc.getElementsByTagName("parsererror").length > 0) return out;
+      var placemarks = doc.getElementsByTagName("Placemark");
+      for (var i = 0; i < placemarks.length; i++) {
+        var pm = placemarks[i];
+        var nameEl = pm.getElementsByTagName("name")[0];
+        var coordEl = pm.getElementsByTagName("coordinates")[0];
+        if (!nameEl || !coordEl) continue;
+        var raw = (coordEl.textContent || "").trim();
+        var parts = raw.split(",");
+        if (parts.length < 2) continue;
+        var lng = parseFloat(parts[0]);
+        var lat = parseFloat(parts[1]);
+        if (isNaN(lat) || isNaN(lng)) continue;
+        out.push({ name: (nameEl.textContent || "").trim(), lat: lat, lng: lng });
+      }
+    } catch (e) {}
+    return out;
+  }
+
+  // ---------- nomes únicos (mesma lógica do Marcador de Paradas) ----------
+  function baseAndSuffix(name) {
+    var m = /^(.*) \((\d+)\)$/.exec(name);
+    if (m) return { base: m[1], n: parseInt(m[2], 10) };
+    return { base: name, n: 1 };
+  }
+  function nameExists(name, excludeId) {
+    var low = name.toLowerCase();
+    return pontos.some(function (p) { return p.id !== excludeId && p.name.toLowerCase() === low; });
+  }
+  function uniqueName(name, excludeId) {
+    if (!nameExists(name, excludeId)) return { finalName: name, changed: false };
+    var parsed = baseAndSuffix(name);
+    var n = parsed.n + 1;
+    var candidate;
+    do {
+      candidate = parsed.base + " (" + n + ")";
+      n++;
+    } while (nameExists(candidate, excludeId));
+    return { finalName: candidate, changed: true };
+  }
+
+  // ---------- adicionar pontos de uma fonte (arquivo ou backup) ----------
+  function addPointsFromSource(pts, sourceLabel) {
+    var added = 0;
+    pts.forEach(function (raw) {
+      var result = uniqueName(raw.name || "Parada sem nome", null);
+      var entry = {
+        id: Date.now() + "_" + Math.random().toString(36).slice(2, 8),
+        name: result.finalName,
+        lat: raw.lat,
+        lng: raw.lng,
+        source: sourceLabel,
+        flagged: result.changed,
+        flagReason: result.changed ? ('Nome duplicado — renomeado automaticamente de "' + raw.name + '" para "' + result.finalName + '"') : ""
+      };
+      pontos.push(entry);
+      added++;
+    });
+    return added;
+  }
+
+  function finalizeAfterLoad() {
+    refreshAll();
+    persist();
+  }
+
+  // ---------- upload manual de arquivos ----------
+  var fileInput = document.getElementById("fileInput");
+  document.getElementById("btnLoadFiles").addEventListener("click", function () {
+    fileInput.click();
+  });
+  fileInput.addEventListener("change", function (e) {
+    var files = Array.prototype.slice.call(e.target.files || []);
+    if (files.length === 0) return;
+    var pending = files.length;
+    var totalAdded = 0;
+    files.forEach(function (f) {
+      var reader = new FileReader();
+      reader.onload = function () {
+        var pts = parseKmlText(String(reader.result));
+        totalAdded += addPointsFromSource(pts, f.name);
+        pending--;
+        if (pending === 0) {
+          finalizeAfterLoad();
+          toast(totalAdded + " ponto(s) carregado(s) de " + files.length + " arquivo(s).");
+        }
+      };
+      reader.onerror = function () {
+        pending--;
+        if (pending === 0) finalizeAfterLoad();
+      };
+      reader.readAsText(f, "UTF-8");
+    });
+    fileInput.value = "";
+  });
+
+  // ---------- carregar backups salvos neste navegador (mesma origem do Marcador de Paradas) ----------
+  document.getElementById("btnLoadDeviceBackups").addEventListener("click", function () {
+    var raw = null;
+    try { raw = localStorage.getItem(DEVICE_BACKUP_KEY); } catch (e) {}
+    var backups = [];
+    if (raw) { try { backups = JSON.parse(raw) || []; } catch (e) { backups = []; } }
+    if (backups.length === 0) {
+      toast("Nenhum backup encontrado neste navegador/aparelho.");
+      return;
+    }
+    var totalAdded = 0;
+    backups.forEach(function (entry) {
+      var pts = (entry.paradas || []).map(function (p) { return { name: p.name, lat: p.lat, lng: p.lng }; });
+      var label = "Backup " + formatBackupDate(entry.ts);
+      totalAdded += addPointsFromSource(pts, label);
+    });
+    finalizeAfterLoad();
+    toast(totalAdded + " ponto(s) carregado(s) de " + backups.length + " backup(s) deste aparelho.");
+  });
+
+  function formatBackupDate(iso) {
+    var d = new Date(iso);
+    function pad(n) { return (n < 10 ? "0" : "") + n; }
+    return pad(d.getDate()) + "/" + pad(d.getMonth() + 1) + " " + pad(d.getHours()) + ":" + pad(d.getMinutes());
+  }
+
+  // ---------- renomear manualmente ----------
+  function renamePonto(id) {
+    var p = pontos.find(function (x) { return x.id === id; });
+    if (!p) return;
+    var novo = prompt("Nome da Parada:", p.name);
+    if (novo === null) return;
+    novo = novo.trim();
+    if (!novo) { toast("Nome não pode ficar em branco."); return; }
+    var result = uniqueName(novo, p.id);
+    p.name = result.finalName;
+    if (result.changed) {
+      p.flagged = true;
+      p.flagReason = 'Nome duplicado — renomeado automaticamente de "' + novo + '" para "' + result.finalName + '"';
+    } else {
+      p.flagged = false;
+      p.flagReason = "";
+    }
+    refreshAll();
+    persist();
+  }
+
+  // ---------- excluir (com confirmação + desfazer) ----------
+  var confirmDeleteOverlay = document.getElementById("confirmDeletePanel");
+  var pendingDeleteId = null;
+  var lastDeleted = null; // { entry, index }
+  var undoTimer = null;
+
+  function requestDeletePoint(id) {
+    var p = pontos.find(function (x) { return x.id === id; });
+    if (!p) return;
+    pendingDeleteId = id;
+    document.getElementById("confirmDeleteText").textContent =
+      'Tem certeza que quer excluir "' + p.name + '"? Essa ação não entra no XML final, mas pode ser desfeita logo em seguida se você errar.';
+    confirmDeleteOverlay.classList.add("show");
+  }
+  document.getElementById("btnCancelDelete").addEventListener("click", function () {
+    pendingDeleteId = null;
+    confirmDeleteOverlay.classList.remove("show");
+  });
+  document.getElementById("btnConfirmDelete").addEventListener("click", function () {
+    if (!pendingDeleteId) return;
+    var idx = pontos.findIndex(function (x) { return x.id === pendingDeleteId; });
+    if (idx === -1) { confirmDeleteOverlay.classList.remove("show"); return; }
+    lastDeleted = { entry: pontos[idx], index: idx };
+    pontos.splice(idx, 1);
+    confirmDeleteOverlay.classList.remove("show");
+    pendingDeleteId = null;
+    refreshAll();
+    persist();
+    showUndo('Ponto "' + lastDeleted.entry.name + '" excluído.');
+  });
+
+  function showUndo(msg) {
+    document.getElementById("undoText").textContent = msg;
+    document.getElementById("undoBar").classList.add("show");
+    clearTimeout(undoTimer);
+    undoTimer = setTimeout(function () {
+      document.getElementById("undoBar").classList.remove("show");
+      lastDeleted = null;
+    }, 7000);
+  }
+  document.getElementById("btnUndo").addEventListener("click", function () {
+    if (!lastDeleted) return;
+    pontos.splice(lastDeleted.index, 0, lastDeleted.entry);
+    lastDeleted = null;
+    clearTimeout(undoTimer);
+    document.getElementById("undoBar").classList.remove("show");
+    refreshAll();
+    persist();
+    toast("Ponto restaurado.");
+  });
+
+  // ---------- limpar tudo ----------
+  var confirmClearOverlayV = document.getElementById("confirmClearPanelV");
+  document.getElementById("btnClearAllV").addEventListener("click", function () {
+    if (pontos.length === 0) return;
+    document.getElementById("confirmClearTextV").textContent =
+      "Isso vai remover todos os " + pontos.length + " ponto(s) carregados aqui no validador (os arquivos originais e os backups do Marcador de Paradas não são afetados).";
+    confirmClearOverlayV.classList.add("show");
+  });
+  document.getElementById("btnCancelClearV").addEventListener("click", function () {
+    confirmClearOverlayV.classList.remove("show");
+  });
+  document.getElementById("btnConfirmClearV").addEventListener("click", function () {
+    pontos = [];
+    refreshAll();
+    persist();
+    confirmClearOverlayV.classList.remove("show");
+    toast("Lista do validador limpa.");
+  });
+
+  // ---------- mapa (com agrupamento por zoom — "mapa de calor" funcional: quanto mais fechado o zoom, mais os pontos se agrupam; dando zoom, eles se separam e ficam clicáveis individualmente) ----------
+  var mapAvailable = false;
+  var map = null, clusterGroup = null, markersById = {};
+
+  function makeIcon(n, flagged) {
+    return L.divIcon({
+      className: "",
+      html: '<div class="leaflet-div-icon-parada' + (flagged ? " flagged" : "") + '"><span>' + n + "</span></div>",
+      iconSize: [24, 24],
+      iconAnchor: [12, 24]
+    });
+  }
+
+  try {
+    if (typeof L === "undefined") throw new Error("Leaflet não carregado");
+    map = L.map("map", { zoomControl: true }).setView([-19.4047, -54.5583], 13);
+    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      maxZoom: 19,
+      attribution: "&copy; <a href=\"https://www.openstreetmap.org/copyright\">OpenStreetMap</a> contributors"
+    }).addTo(map);
+    clusterGroup = L.markerClusterGroup({ maxClusterRadius: 55, spiderfyOnMaxZoom: true, showCoverageOnHover: false });
+    map.addLayer(clusterGroup);
+    map.on("popupopen", function (e) {
+      var node = e.popup._contentNode;
+      if (!node) return;
+      var btn = node.querySelector("[data-del-id]");
+      if (btn) btn.addEventListener("click", function () { requestDeletePoint(btn.getAttribute("data-del-id")); });
+    });
+    mapAvailable = true;
+  } catch (e) {
+    mapAvailable = false;
+  }
+  if (!mapAvailable) document.getElementById("mapFallback").style.display = "flex";
+
+  function focusPoint(id) {
+    if (!mapAvailable) return;
+    var m = markersById[id];
+    if (!m) return;
+    if (clusterGroup.zoomToShowLayer) {
+      clusterGroup.zoomToShowLayer(m, function () { m.openPopup(); });
+    } else {
+      map.setView(m.getLatLng(), 18);
+      m.openPopup();
+    }
+  }
+
+  // ---------- rendering ----------
+  function renderMarkers() {
+    if (!mapAvailable) return;
+    clusterGroup.clearLayers();
+    markersById = {};
+    pontos.forEach(function (p, idx) {
+      var m = L.marker([p.lat, p.lng], { icon: makeIcon(idx + 1, p.flagged) });
+      var html =
+        "<b>" + escapeHtml(p.name) + "</b><br>" +
+        fmt(p.lat) + ", " + fmt(p.lng) +
+        (p.source ? "<br><small>Origem: " + escapeHtml(p.source) + "</small>" : "") +
+        (p.flagged ? "<br><span style='color:#B3261E;font-size:12px;'>⚠️ " + escapeHtml(p.flagReason) + "</span>" : "") +
+        "<br><button data-del-id=\"" + p.id + "\" style=\"margin-top:6px;background:#B3261E;color:#fff;border:none;border-radius:6px;padding:6px 10px;font-size:12px;cursor:pointer;\">🗑️ Excluir este ponto</button>";
+      m.bindPopup(html);
+      clusterGroup.addLayer(m);
+      markersById[p.id] = m;
+    });
+  }
+
+  function renderList() {
+    var filter = (document.getElementById("filterInput").value || "").toLowerCase().trim();
+    var wrap = document.getElementById("listWrap");
+    wrap.innerHTML = "";
+    var visiveis = pontos.filter(function (p) { return !filter || p.name.toLowerCase().indexOf(filter) !== -1; });
+    if (pontos.length === 0) {
+      var empty = document.createElement("div");
+      empty.className = "empty";
+      empty.textContent = "Nenhum ponto carregado ainda. Use os botões acima para carregar os XMLs do dia.";
+      wrap.appendChild(empty);
+    } else if (visiveis.length === 0) {
+      var emptyF = document.createElement("div");
+      emptyF.className = "empty";
+      emptyF.textContent = "Nenhum ponto corresponde ao filtro.";
+      wrap.appendChild(emptyF);
+    } else {
+      visiveis.forEach(function (p) {
+        var idx = pontos.indexOf(p);
+        var row = document.createElement("div");
+        row.className = "item" + (p.flagged ? " flagged" : "");
+        row.innerHTML =
+          '<div class="badge">' + (idx + 1) + "</div>" +
+          '<div class="info">' +
+            '<div class="name"></div>' +
+            '<div class="coord"></div>' +
+            '<div class="src"></div>' +
+            (p.flagged ? '<div class="flagTxt">⚠️ renomeado automaticamente</div>' : "") +
+          "</div>" +
+          '<button class="edit" title="Renomear">✏️</button>' +
+          '<button class="del" title="Excluir">🗑️</button>';
+        row.querySelector(".name").textContent = p.name;
+        row.querySelector(".coord").textContent = fmt(p.lat) + ", " + fmt(p.lng);
+        row.querySelector(".src").textContent = p.source ? ("Origem: " + p.source) : "";
+        row.querySelector(".edit").addEventListener("click", function (ev) { ev.stopPropagation(); renamePonto(p.id); });
+        row.querySelector(".del").addEventListener("click", function (ev) { ev.stopPropagation(); requestDeletePoint(p.id); });
+        row.addEventListener("click", function (ev) {
+          if (ev.target.classList.contains("del") || ev.target.classList.contains("edit")) return;
+          focusPoint(p.id);
+        });
+        wrap.appendChild(row);
+      });
+    }
+
+    document.getElementById("countNum").textContent = String(pontos.length);
+    var flaggedCount = pontos.filter(function (p) { return p.flagged; }).length;
+    document.getElementById("flagSummary").textContent = flaggedCount > 0 ? ("· ⚠️ " + flaggedCount + " renomeado(s) automaticamente") : "";
+    var hasItems = pontos.length > 0;
+    document.getElementById("btnPreview").disabled = !hasItems;
+    document.getElementById("btnExport").disabled = !hasItems;
+  }
+
+  function refreshAll() {
+    renderMarkers();
+    renderList();
+  }
+
+  document.getElementById("filterInput").addEventListener("input", renderList);
+
+  // ---------- exportar XML consolidado ----------
+  document.getElementById("btnExport").addEventListener("click", function () {
+    if (pontos.length === 0) return;
+    var xml = buildXMLFor(pontos);
+    downloadBlob(xml, fileName(), "application/xml");
+    toast(pontos.length + " ponto(s) exportado(s) em 1 arquivo único.");
+  });
+
+  var previewOverlay = document.getElementById("xmlPreview");
+  document.getElementById("btnPreview").addEventListener("click", function () {
+    document.getElementById("xmlText").value = buildXMLFor(pontos);
+    previewOverlay.classList.add("show");
+  });
+  document.getElementById("btnClosePreview").addEventListener("click", function () {
+    previewOverlay.classList.remove("show");
+  });
+  document.getElementById("btnCopyXml").addEventListener("click", function () {
+    var ta = document.getElementById("xmlText");
+    ta.select();
+    try { document.execCommand("copy"); toast("XML copiado."); }
+    catch (e) {
+      if (navigator.clipboard) navigator.clipboard.writeText(ta.value).then(function () { toast("XML copiado."); });
+    }
+  });
+
+  // ---------- init ----------
+  refreshAll();
+})();
+</script>
+</body>
+</html>
