@@ -211,18 +211,54 @@
   body.map-fullscreen #listWrap,
   body.map-fullscreen footer{display:none !important;}
   body.map-fullscreen #mapWrap{flex:1 1 auto;}
+
+  #authGate{
+    position:fixed;inset:0;z-index:6000;
+    background:var(--page-bg);
+    display:flex;align-items:center;justify-content:center;
+    padding:24px;
+  }
+  #authGate.hidden{display:none;}
+  #authGate .card{
+    width:100%;max-width:340px;
+    background:var(--card-bg);border:1px solid var(--gray-border);border-radius:12px;
+    padding:22px 20px;
+    box-shadow:0 4px 18px rgba(0,0,0,.18);
+  }
+  #authGate input[type="email"], #authGate input[type="password"]{
+    width:100%;padding:10px 11px;font-size:14px;border:1px solid var(--gray-border);
+    border-radius:8px;background:var(--gray-bg);color:var(--text);box-sizing:border-box;
+  }
 </style>
 </head>
 <body>
+
+<div id="authGate">
+  <div class="card">
+    <div style="display:flex;align-items:center;gap:8px;margin-bottom:14px;">
+      <img id="authLogoImg" src="" alt="Transdata" style="height:20px;width:auto;">
+      <div style="font-family:'Exo 2',-apple-system,sans-serif;font-weight:700;font-size:15px;color:var(--text);">Acesso restrito</div>
+    </div>
+    <p style="margin:0 0 16px;font-size:12.5px;color:var(--muted);">Entre com o e-mail e senha cadastrados pela Transdata.</p>
+    <label style="display:block;font-size:12px;color:var(--muted);margin:0 0 4px;">E-mail</label>
+    <input type="email" id="authEmail" autocomplete="username" inputmode="email">
+    <label style="display:block;font-size:12px;color:var(--muted);margin:10px 0 4px;">Senha</label>
+    <input type="password" id="authPassword" autocomplete="current-password">
+    <div id="authError" style="color:var(--flag);font-size:12.5px;margin-top:10px;min-height:16px;"></div>
+    <button type="button" id="btnAuthLogin" class="btn btn-orange" style="width:100%;margin-top:12px;">Entrar</button>
+    <span id="btnAuthForgot" style="display:block;text-align:right;font-size:12px;color:var(--orange);margin-top:10px;cursor:pointer;text-decoration:underline;">Esqueci minha senha</span>
+  </div>
+</div>
 
 <header>
   <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
     <h1 style="display:flex;align-items:center;gap:7px;min-width:0;">
       <img id="logoImg" src="" alt="Transdata" style="height:18px;width:auto;flex:0 0 auto;display:block;">
-      <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">Validador de Paradas <span style="font-size:9px;font-weight:400;color:var(--muted);">v3</span></span>
+      <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">Validador de Paradas <span style="font-size:9px;font-weight:400;color:var(--muted);">v4</span></span>
     </h1>
     <div style="display:flex;align-items:center;gap:8px;flex:0 0 auto;">
       <button type="button" id="btnTheme" class="btn btn-outline btn-icon" style="padding:4px 9px;font-size:13px;" title="Alternar modo claro/escuro">🌙</button>
+      <button type="button" id="btnLogout" class="btn btn-outline btn-icon" style="padding:4px 9px;font-size:13px;" title="Sair">🚪</button>
       <a class="back" href="Marcador_de_Paradas_Transdata.html">← Marcador</a>
     </div>
   </div>
@@ -339,6 +375,8 @@
 
 <div id="toast"></div>
 
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet.markercluster/1.5.3/leaflet.markercluster.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
@@ -395,6 +433,99 @@
   document.getElementById("btnTheme").addEventListener("click", function () {
     var cur = document.documentElement.getAttribute("data-theme") === "dark" ? "dark" : "light";
     applyTheme(cur === "dark" ? "light" : "dark");
+  });
+
+  // ---------- autenticação (Firebase) — só libera o app depois do login ----------
+  var firebaseConfig = {
+    apiKey: "AIzaSyCTrrCIBQq8Xy1FZOiAYssJE8eA4deiAio",
+    authDomain: "transdata-its.firebaseapp.com",
+    projectId: "transdata-its",
+    storageBucket: "transdata-its.firebasestorage.app",
+    messagingSenderId: "49390819253",
+    appId: "1:49390819253:web:41153bf4484024158cebfc"
+  };
+  var authGateEl = document.getElementById("authGate");
+  var authEmailInput = document.getElementById("authEmail");
+  var authPasswordInput = document.getElementById("authPassword");
+  var authErrorEl = document.getElementById("authError");
+  var btnAuthLogin = document.getElementById("btnAuthLogin");
+  var btnAuthForgot = document.getElementById("btnAuthForgot");
+  var btnLogout = document.getElementById("btnLogout");
+  document.getElementById("authLogoImg").src = LOGO_GRADIENT_SRC;
+
+  function authErrorMessage(code) {
+    switch (code) {
+      case "auth/invalid-email": return "E-mail inválido.";
+      case "auth/user-disabled": return "Esta conta foi desativada.";
+      case "auth/user-not-found":
+      case "auth/wrong-password":
+      case "auth/invalid-credential": return "E-mail ou senha incorretos.";
+      case "auth/too-many-requests": return "Muitas tentativas. Aguarde um pouco e tente de novo.";
+      case "auth/network-request-failed": return "Sem conexão com a internet no momento.";
+      default: return "Não foi possível entrar. Tente novamente.";
+    }
+  }
+
+  try {
+    if (typeof firebase !== "undefined") {
+      firebase.initializeApp(firebaseConfig);
+      firebase.auth().setPersistence(firebase.auth.Auth.Persistence.LOCAL).catch(function () {});
+      firebase.auth().onAuthStateChanged(function (user) {
+        if (user) {
+          authGateEl.classList.add("hidden");
+        } else {
+          authGateEl.classList.remove("hidden");
+        }
+      });
+    } else {
+      authErrorEl.textContent = "Não foi possível carregar o sistema de login (sem conexão?). Tente novamente mais tarde.";
+    }
+  } catch (e) {
+    authErrorEl.textContent = "Não foi possível iniciar o login.";
+  }
+
+  function doAuthLogin() {
+    var email = (authEmailInput.value || "").trim();
+    var pass = authPasswordInput.value || "";
+    if (!email || !pass) {
+      authErrorEl.style.color = "var(--flag)";
+      authErrorEl.textContent = "Preencha e-mail e senha.";
+      return;
+    }
+    authErrorEl.textContent = "";
+    btnAuthLogin.disabled = true;
+    btnAuthLogin.textContent = "Entrando...";
+    firebase.auth().signInWithEmailAndPassword(email, pass).catch(function (err) {
+      authErrorEl.style.color = "var(--flag)";
+      authErrorEl.textContent = authErrorMessage(err.code);
+    }).then(function () {
+      btnAuthLogin.disabled = false;
+      btnAuthLogin.textContent = "Entrar";
+    });
+  }
+  btnAuthLogin.addEventListener("click", doAuthLogin);
+  authPasswordInput.addEventListener("keydown", function (e) { if (e.key === "Enter") doAuthLogin(); });
+  authEmailInput.addEventListener("keydown", function (e) { if (e.key === "Enter") doAuthLogin(); });
+
+  btnAuthForgot.addEventListener("click", function () {
+    var email = (authEmailInput.value || "").trim();
+    if (!email) {
+      authErrorEl.style.color = "var(--flag)";
+      authErrorEl.textContent = 'Digite seu e-mail no campo acima e toque em "Esqueci minha senha" de novo.';
+      return;
+    }
+    authErrorEl.textContent = "";
+    firebase.auth().sendPasswordResetEmail(email).then(function () {
+      authErrorEl.style.color = "var(--green)";
+      authErrorEl.textContent = "E-mail de redefinição enviado para " + email + ". Confira sua caixa de entrada.";
+    }).catch(function (err) {
+      authErrorEl.style.color = "var(--flag)";
+      authErrorEl.textContent = authErrorMessage(err.code);
+    });
+  });
+
+  btnLogout.addEventListener("click", function () {
+    if (typeof firebase !== "undefined") firebase.auth().signOut();
   });
 
   // ---------- helpers (idênticos ao Marcador de Paradas, para garantir o mesmo formato de importação) ----------
