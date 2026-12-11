@@ -199,6 +199,18 @@
   .leaflet-popup-content-wrapper{background:var(--card-bg);color:var(--text);}
   .leaflet-popup-content{color:var(--text);}
   .leaflet-popup-tip{background:var(--card-bg);}
+
+  #btnFullscreenMap{
+    position:absolute;top:8px;right:8px;z-index:900;
+    padding:7px 10px;font-size:15px;box-shadow:0 1px 4px rgba(0,0,0,.3);
+  }
+  body.map-fullscreen header,
+  body.map-fullscreen .toolbar,
+  body.map-fullscreen #gtfsRow,
+  body.map-fullscreen #filterRow,
+  body.map-fullscreen #listWrap,
+  body.map-fullscreen footer{display:none !important;}
+  body.map-fullscreen #mapWrap{flex:1 1 auto;}
 </style>
 </head>
 <body>
@@ -207,7 +219,7 @@
   <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
     <h1 style="display:flex;align-items:center;gap:7px;min-width:0;">
       <img id="logoImg" src="" alt="Transdata" style="height:18px;width:auto;flex:0 0 auto;display:block;">
-      <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">Validador de Paradas <span style="font-size:9px;font-weight:400;color:var(--muted);">v2</span></span>
+      <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">Validador de Paradas <span style="font-size:9px;font-weight:400;color:var(--muted);">v3</span></span>
     </h1>
     <div style="display:flex;align-items:center;gap:8px;flex:0 0 auto;">
       <button type="button" id="btnTheme" class="btn btn-outline btn-icon" style="padding:4px 9px;font-size:13px;" title="Alternar modo claro/escuro">🌙</button>
@@ -242,6 +254,7 @@
 
 <div id="mapWrap">
   <div id="map"></div>
+  <button type="button" id="btnFullscreenMap" class="btn btn-outline btn-icon" title="Tela cheia">⛶</button>
   <div id="mapFallback">📵 Mapa indisponível sem conexão no momento. A lista abaixo continua funcionando normalmente.</div>
 </div>
 
@@ -558,8 +571,8 @@
       gtfsStops.forEach(function (s) {
         if (s.lat < minLat || s.lat > maxLat || s.lng < minLng || s.lng > maxLng) return;
         L.circleMarker([s.lat, s.lng], {
-          radius: 4, color: "#fff", weight: 1, fillColor: "#8A8FA3", fillOpacity: 0.9
-        }).bindPopup("<b>" + escapeHtml(s.name || "Parada do GTFS") + "</b><br><small>já existente no ambiente do cliente</small>").addTo(gtfsDotsLayer);
+          radius: 5, color: "#fff", weight: 1.5, fillColor: "#E11D2E", fillOpacity: 0.95
+        }).bindPopup("<b>🔴 " + escapeHtml(s.name || "Parada do GTFS") + "</b><br><small>já existente no ambiente do cliente — não entra no XML de importação</small>").addTo(gtfsDotsLayer);
       });
       gtfsDotsLayer.addTo(map);
     } catch (e) {}
@@ -978,6 +991,15 @@
     mapAvailable = false;
   }
   if (!mapAvailable) document.getElementById("mapFallback").style.display = "flex";
+
+  // ---------- mapa em tela cheia (mais espaço para clicar/excluir pontos direto no mapa) ----------
+  var btnFullscreenMap = document.getElementById("btnFullscreenMap");
+  btnFullscreenMap.addEventListener("click", function () {
+    var active = document.body.classList.toggle("map-fullscreen");
+    btnFullscreenMap.textContent = active ? "✕" : "⛶";
+    btnFullscreenMap.title = active ? "Sair da tela cheia" : "Tela cheia";
+    setTimeout(function () { if (mapAvailable && map) map.invalidateSize(); }, 60);
+  });
 
   function focusPoint(id) {
     if (!mapAvailable) return;
