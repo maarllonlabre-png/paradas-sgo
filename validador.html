@@ -23,6 +23,8 @@
     --pink:#FF0050;
     --purple:#4D1476;
     --orange-tint:#FFF1E6;
+    --blue:#2F6FED;
+    --blue-tint:#E8F2FF;
     --gray-bg:#F5F5F5;
     --gray-border:#D9D9D9;
     --text:#2A2A2A;
@@ -35,10 +37,13 @@
   }
   :root[data-theme="dark"]{
     --orange-tint:#3A2210;
+    --blue:#5B9BFF;
+    --blue-tint:#102A40;
     --gray-bg:#241733;
     --gray-border:#3B2A4D;
     --text:#F3EFFA;
     --muted:#BDAED0;
+    --flag:#FF6B5E;
     --page-bg:#160B22;
     --card-bg:#20132E;
     --header-bg:#20132E;
@@ -112,9 +117,11 @@
   }
   #listWrap .empty{padding:16px;font-size:13px;color:var(--muted);text-align:center;}
   .item{
-    display:flex;align-items:center;gap:8px;padding:8px 12px;border-bottom:1px solid #eee;
+    display:flex;align-items:center;gap:8px;padding:8px 12px;border-bottom:1px solid var(--gray-border);
   }
-  .item.flagged{background:#FFF8EC;border-left:3px solid #E8A000;}
+  .item.flagged{background:var(--orange-tint);border-left:3px solid #E8A000;}
+  .item.gtfs-near{background:var(--blue-tint);border-right:3px solid var(--blue);}
+  .item.flagged.gtfs-near{background:var(--orange-tint);}
   .item .badge{
     flex:0 0 auto;width:22px;height:22px;border-radius:50%;background:var(--green);
     color:#fff;font-size:11px;font-weight:700;display:flex;align-items:center;justify-content:center;
@@ -124,6 +131,7 @@
   .item .info .coord{font-size:11px;color:var(--muted);font-family:monospace;}
   .item .info .src{font-size:10.5px;color:var(--muted);}
   .item .info .flagTxt{font-size:11px;color:var(--flag);font-weight:600;}
+  .item .info .gtfsTxt{font-size:11px;color:var(--blue);font-weight:600;}
   .item .edit, .item .del{
     flex:0 0 auto;background:none;border:none;font-size:16px;padding:4px 6px;cursor:pointer;
   }
@@ -182,11 +190,15 @@
     transform:rotate(-45deg);width:24px;height:24px;box-shadow:0 1px 3px rgba(0,0,0,.4);
   }
   .leaflet-div-icon-parada.flagged{background:#E8A000;}
+  .leaflet-div-icon-parada.gtfs-near{border-color:var(--blue);border-width:3px;}
   .leaflet-div-icon-parada span{
     position:absolute;left:0;top:0;width:100%;height:100%;
     display:flex;align-items:center;justify-content:center;transform:rotate(45deg);
     color:#fff;font-size:10px;font-weight:700;
   }
+  .leaflet-popup-content-wrapper{background:var(--card-bg);color:var(--text);}
+  .leaflet-popup-content{color:var(--text);}
+  .leaflet-popup-tip{background:var(--card-bg);}
 </style>
 </head>
 <body>
@@ -207,9 +219,21 @@
 
 <div class="toolbar">
   <input type="file" id="fileInput" accept=".xml" multiple style="display:none;">
+  <input type="file" id="gtfsInput" accept=".zip,.txt" style="display:none;">
   <button type="button" class="btn btn-outline" id="btnLoadFiles">📂 Carregar arquivos XML</button>
   <button type="button" class="btn btn-outline" id="btnLoadDeviceBackups">📦 Carregar backups deste aparelho</button>
+  <button type="button" class="btn btn-outline" id="btnLoadGtfs">🚌 Carregar GTFS (comparar)</button>
+  <button type="button" class="btn btn-outline" id="btnDeleteGtfsSuggested" style="display:none;color:var(--blue);">🗑️ Excluir sugeridos (GTFS)</button>
   <span id="btnClearAllV" style="margin-left:auto;align-self:center;color:#B3261E;text-decoration:underline;cursor:pointer;font-size:12.5px;">Limpar tudo</span>
+</div>
+
+<div id="gtfsRow" style="flex:0 0 auto;padding:0 10px 8px;background:var(--header-bg);font-size:12px;color:var(--muted);display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+  <span id="gtfsStatus">Nenhum GTFS carregado.</span>
+  <label style="display:flex;align-items:center;gap:5px;white-space:nowrap;">
+    Raio de comparação (m):
+    <input type="number" id="gtfsRadiusInput" min="1" max="200" step="1" value="1" style="width:56px;padding:4px 6px;border:1px solid var(--gray-border);border-radius:6px;background:var(--gray-bg);color:var(--text);font-size:12px;">
+  </label>
+  <span id="btnClearGtfs" style="text-decoration:underline;cursor:pointer;">Remover GTFS</span>
 </div>
 
 <div id="filterRow">
@@ -273,6 +297,17 @@
   </div>
 </div>
 
+<div id="confirmGtfsDeletePanel" class="overlay">
+  <div class="card" style="flex:0 0 auto;">
+    <h3>Excluir pontos sugeridos pelo GTFS?</h3>
+    <p id="confirmGtfsDeleteText" style="font-size:13.5px;line-height:1.4;margin:0 0 14px;"></p>
+    <div class="closeRow">
+      <button class="btn btn-outline" id="btnCancelGtfsDelete">Cancelar</button>
+      <button class="btn" id="btnConfirmGtfsDelete" style="background:#B3261E;color:#fff;flex:1;">Sim, excluir</button>
+    </div>
+  </div>
+</div>
+
 <div id="confirmClearPanelV" class="overlay">
   <div class="card" style="flex:0 0 auto;">
     <h3>Limpar tudo?</h3>
@@ -293,6 +328,7 @@
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet.markercluster/1.5.3/leaflet.markercluster.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <script>
 (function(){
   "use strict";
@@ -397,6 +433,138 @@
       "_" + pad(d.getHours()) + pad(d.getMinutes()) + ".xml";
   }
 
+  // ---------- GTFS (comparação com paradas já existentes no ambiente do cliente) ----------
+  var GTFS_RADIUS_KEY = "transdata_gtfs_radius_v1";
+  var gtfsStops = []; // { name, lat, lng }
+  var gtfsFileLabel = "";
+  var gtfsDotsLayer = null;
+
+  function getGtfsRadius() {
+    var v = 1;
+    try {
+      var saved = localStorage.getItem(GTFS_RADIUS_KEY);
+      if (saved !== null) {
+        var n = parseFloat(saved);
+        if (!isNaN(n) && n > 0) v = n;
+      }
+    } catch (e) {}
+    return v;
+  }
+
+  function parseCsvLine(line) {
+    var out = [];
+    var cur = "";
+    var inQuotes = false;
+    for (var i = 0; i < line.length; i++) {
+      var ch = line[i];
+      if (inQuotes) {
+        if (ch === '"') {
+          if (line[i + 1] === '"') { cur += '"'; i++; }
+          else { inQuotes = false; }
+        } else { cur += ch; }
+      } else {
+        if (ch === '"') { inQuotes = true; }
+        else if (ch === ",") { out.push(cur); cur = ""; }
+        else { cur += ch; }
+      }
+    }
+    out.push(cur);
+    return out;
+  }
+
+  function parseGtfsStopsCsv(text) {
+    var lines = text.split(/\r\n|\n|\r/).filter(function (l) { return l.trim().length > 0; });
+    if (lines.length === 0) return [];
+    var header = parseCsvLine(lines[0]).map(function (h) { return h.trim().replace(/^\uFEFF/, "").toLowerCase(); });
+    var idxName = header.indexOf("stop_name");
+    var idxLat = header.indexOf("stop_lat");
+    var idxLon = header.indexOf("stop_lon");
+    if (idxLat === -1 || idxLon === -1) return [];
+    var out = [];
+    for (var i = 1; i < lines.length; i++) {
+      var cols = parseCsvLine(lines[i]);
+      var lat = parseFloat(cols[idxLat]);
+      var lng = parseFloat(cols[idxLon]);
+      if (isNaN(lat) || isNaN(lng)) continue;
+      out.push({ name: idxName !== -1 ? (cols[idxName] || "").trim() : "", lat: lat, lng: lng });
+    }
+    return out;
+  }
+
+  function haversineMeters(lat1, lng1, lat2, lng2) {
+    var R = 6371000;
+    var toRad = function (d) { return d * Math.PI / 180; };
+    var dLat = toRad(lat2 - lat1);
+    var dLng = toRad(lng2 - lng1);
+    var a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+      Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) *
+      Math.sin(dLng / 2) * Math.sin(dLng / 2);
+    var c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    return R * c;
+  }
+
+  function recomputeGtfsFlags() {
+    var radius = getGtfsRadius();
+    var degMargin = (radius / 111000) + 0.002; // folga extra (~200m) para não perder pontos pela projeção
+    pontos.forEach(function (p) {
+      if (gtfsStops.length === 0) {
+        p.gtfsNear = false;
+        p.gtfsDist = null;
+        p.gtfsStopName = "";
+        return;
+      }
+      var best = null;
+      for (var i = 0; i < gtfsStops.length; i++) {
+        var s = gtfsStops[i];
+        if (Math.abs(s.lat - p.lat) > degMargin || Math.abs(s.lng - p.lng) > degMargin) continue;
+        var d = haversineMeters(p.lat, p.lng, s.lat, s.lng);
+        if (best === null || d < best.d) best = { d: d, stop: s };
+      }
+      if (best && best.d <= radius) {
+        p.gtfsNear = true;
+        p.gtfsDist = best.d;
+        p.gtfsStopName = best.stop.name || "(sem nome no GTFS)";
+      } else {
+        p.gtfsNear = false;
+        p.gtfsDist = null;
+        p.gtfsStopName = "";
+      }
+    });
+  }
+
+  function updateGtfsStatus() {
+    var el = document.getElementById("gtfsStatus");
+    if (!el) return;
+    if (gtfsStops.length === 0) {
+      el.textContent = "Nenhum GTFS carregado.";
+    } else {
+      el.textContent = "GTFS carregado: " + gtfsStops.length + " parada(s) (" + gtfsFileLabel + ")";
+    }
+  }
+
+  function renderGtfsDotsOnMap() {
+    // isolado em try/catch: um problema aqui nunca pode interromper o fluxo de
+    // excluir/restaurar/salvar pontos, que roda logo depois desta função em vários pontos do código.
+    try {
+      if (!mapAvailable) return;
+      if (gtfsDotsLayer) { map.removeLayer(gtfsDotsLayer); gtfsDotsLayer = null; }
+      if (gtfsStops.length === 0 || pontos.length === 0) return;
+      var lats = pontos.map(function (p) { return p.lat; });
+      var lngs = pontos.map(function (p) { return p.lng; });
+      var pad = 0.01; // ~1km de folga
+      var minLat = Math.min.apply(null, lats) - pad, maxLat = Math.max.apply(null, lats) + pad;
+      var minLng = Math.min.apply(null, lngs) - pad, maxLng = Math.max.apply(null, lngs) + pad;
+      gtfsDotsLayer = L.layerGroup();
+      gtfsStops.forEach(function (s) {
+        if (s.lat < minLat || s.lat > maxLat || s.lng < minLng || s.lng > maxLng) return;
+        L.circleMarker([s.lat, s.lng], {
+          radius: 4, color: "#fff", weight: 1, fillColor: "#8A8FA3", fillOpacity: 0.9
+        }).bindPopup("<b>" + escapeHtml(s.name || "Parada do GTFS") + "</b><br><small>já existente no ambiente do cliente</small>").addTo(gtfsDotsLayer);
+      });
+      gtfsDotsLayer.addTo(map);
+    } catch (e) {}
+  }
+
   // ---------- parsing de XML (tolerante ao layout do ITS, que não é XML 100% padrão) ----------
   function parseKmlText(text) {
     var out = [];
@@ -464,6 +632,7 @@
   }
 
   function finalizeAfterLoad() {
+    recomputeGtfsFlags();
     refreshAll();
     persist();
   }
@@ -577,6 +746,84 @@
     return pad(d.getDate()) + "/" + pad(d.getMonth() + 1) + " " + pad(d.getHours()) + ":" + pad(d.getMinutes());
   }
 
+  // ---------- carregar e comparar com GTFS ----------
+  document.getElementById("btnLoadGtfs").addEventListener("click", function () {
+    document.getElementById("gtfsInput").click();
+  });
+
+  function afterGtfsLoaded() {
+    if (gtfsStops.length === 0) {
+      toast("Nenhuma parada válida encontrada no GTFS (stops.txt precisa de stop_lat e stop_lon).");
+      updateGtfsStatus();
+      return;
+    }
+    updateGtfsStatus();
+    recomputeGtfsFlags();
+    refreshAll();
+    toast(gtfsStops.length + " parada(s) do GTFS carregada(s) para comparação.");
+  }
+
+  document.getElementById("gtfsInput").addEventListener("change", function (e) {
+    var f = e.target.files && e.target.files[0];
+    if (!f) return;
+    var lower = f.name.toLowerCase();
+    if (lower.endsWith(".zip")) {
+      if (typeof JSZip === "undefined") {
+        toast("Não foi possível carregar o leitor de .zip. Tente novamente com internet.");
+        e.target.value = "";
+        return;
+      }
+      JSZip.loadAsync(f).then(function (zip) {
+        var entryName = null;
+        zip.forEach(function (relPath) {
+          if (/(^|\/)stops\.txt$/i.test(relPath)) entryName = relPath;
+        });
+        if (!entryName) {
+          toast("O arquivo .zip não contém um stops.txt.");
+          return null;
+        }
+        return zip.file(entryName).async("string");
+      }).then(function (text) {
+        if (text == null) return;
+        gtfsStops = parseGtfsStopsCsv(text);
+        gtfsFileLabel = f.name;
+        afterGtfsLoaded();
+      }).catch(function () {
+        toast("Não foi possível ler o .zip do GTFS.");
+      });
+    } else {
+      var reader = new FileReader();
+      reader.onload = function () {
+        gtfsStops = parseGtfsStopsCsv(String(reader.result));
+        gtfsFileLabel = f.name;
+        afterGtfsLoaded();
+      };
+      reader.readAsText(f, "UTF-8");
+    }
+    e.target.value = "";
+  });
+
+  document.getElementById("btnClearGtfs").addEventListener("click", function () {
+    gtfsStops = [];
+    gtfsFileLabel = "";
+    updateGtfsStatus();
+    recomputeGtfsFlags();
+    refreshAll();
+  });
+
+  var gtfsRadiusInput = document.getElementById("gtfsRadiusInput");
+  gtfsRadiusInput.value = getGtfsRadius();
+  gtfsRadiusInput.addEventListener("change", function () {
+    var n = parseFloat(gtfsRadiusInput.value);
+    if (isNaN(n) || n <= 0) n = 1;
+    gtfsRadiusInput.value = n;
+    try { localStorage.setItem(GTFS_RADIUS_KEY, String(n)); } catch (e) {}
+    recomputeGtfsFlags();
+    refreshAll();
+  });
+
+  updateGtfsStatus();
+
   // ---------- renomear manualmente ----------
   function renamePonto(id) {
     var p = pontos.find(function (x) { return x.id === id; });
@@ -601,7 +848,7 @@
   // ---------- excluir (com confirmação + desfazer) ----------
   var confirmDeleteOverlay = document.getElementById("confirmDeletePanel");
   var pendingDeleteId = null;
-  var lastDeleted = null; // { entry, index }
+  var lastDeleted = null; // array de { entry, index }, em ordem crescente de index
   var undoTimer = null;
 
   function requestDeletePoint(id) {
@@ -620,13 +867,14 @@
     if (!pendingDeleteId) return;
     var idx = pontos.findIndex(function (x) { return x.id === pendingDeleteId; });
     if (idx === -1) { confirmDeleteOverlay.classList.remove("show"); return; }
-    lastDeleted = { entry: pontos[idx], index: idx };
+    var removedName = pontos[idx].name;
+    lastDeleted = [{ entry: pontos[idx], index: idx }];
     pontos.splice(idx, 1);
     confirmDeleteOverlay.classList.remove("show");
     pendingDeleteId = null;
     refreshAll();
     persist();
-    showUndo('Ponto "' + lastDeleted.entry.name + '" excluído.');
+    showUndo('Ponto "' + removedName + '" excluído.');
   });
 
   function showUndo(msg) {
@@ -640,13 +888,42 @@
   }
   document.getElementById("btnUndo").addEventListener("click", function () {
     if (!lastDeleted) return;
-    pontos.splice(lastDeleted.index, 0, lastDeleted.entry);
+    lastDeleted.forEach(function (d) { pontos.splice(d.index, 0, d.entry); });
+    var nRestored = lastDeleted.length;
     lastDeleted = null;
     clearTimeout(undoTimer);
     document.getElementById("undoBar").classList.remove("show");
     refreshAll();
     persist();
-    toast("Ponto restaurado.");
+    toast(nRestored > 1 ? (nRestored + " pontos restaurados.") : "Ponto restaurado.");
+  });
+
+  // ---------- excluir em lote os pontos sinalizados pelo GTFS ----------
+  var confirmGtfsDeleteOverlay = document.getElementById("confirmGtfsDeletePanel");
+  document.getElementById("btnDeleteGtfsSuggested").addEventListener("click", function () {
+    var n = pontos.filter(function (p) { return p.gtfsNear; }).length;
+    if (n === 0) return;
+    document.getElementById("confirmGtfsDeleteText").textContent =
+      "Isso vai remover os " + n + " ponto(s) sinalizados como já existentes no GTFS, dentro do raio de " + getGtfsRadius() + "m configurado. Dá para desfazer logo em seguida.";
+    confirmGtfsDeleteOverlay.classList.add("show");
+  });
+  document.getElementById("btnCancelGtfsDelete").addEventListener("click", function () {
+    confirmGtfsDeleteOverlay.classList.remove("show");
+  });
+  document.getElementById("btnConfirmGtfsDelete").addEventListener("click", function () {
+    var removed = [];
+    pontos.forEach(function (p, idx) {
+      if (p.gtfsNear) removed.push({ entry: p, index: idx });
+    });
+    if (removed.length === 0) { confirmGtfsDeleteOverlay.classList.remove("show"); return; }
+    removed.slice().sort(function (a, b) { return b.index - a.index; }).forEach(function (d) {
+      pontos.splice(d.index, 1);
+    });
+    lastDeleted = removed.sort(function (a, b) { return a.index - b.index; });
+    confirmGtfsDeleteOverlay.classList.remove("show");
+    refreshAll();
+    persist();
+    showUndo(removed.length + " ponto(s) excluído(s) (sugestão GTFS).");
   });
 
   // ---------- limpar tudo ----------
@@ -668,14 +945,14 @@
     toast("Lista do validador limpa.");
   });
 
-  // ---------- mapa (com agrupamento por zoom — "mapa de calor" funcional: quanto mais fechado o zoom, mais os pontos se agrupam; dando zoom, eles se separam e ficam clicáveis individualmente) ----------
+  // ---------- mapa (agrupamento inteligente: zoom afastado agrupa por densidade; a partir do zoom de rua, cada ponto aparece individualmente e clicável, garantindo a localização exata mesmo com pontos bem próximos) ----------
   var mapAvailable = false;
   var map = null, clusterGroup = null, markersById = {};
 
-  function makeIcon(n, flagged) {
+  function makeIcon(n, flagged, gtfsNear) {
     return L.divIcon({
       className: "",
-      html: '<div class="leaflet-div-icon-parada' + (flagged ? " flagged" : "") + '"><span>' + n + "</span></div>",
+      html: '<div class="leaflet-div-icon-parada' + (flagged ? " flagged" : "") + (gtfsNear ? " gtfs-near" : "") + '"><span>' + n + "</span></div>",
       iconSize: [24, 24],
       iconAnchor: [12, 24]
     });
@@ -688,7 +965,7 @@
       maxZoom: 19,
       attribution: "&copy; <a href=\"https://www.openstreetmap.org/copyright\">OpenStreetMap</a> contributors"
     }).addTo(map);
-    clusterGroup = L.markerClusterGroup({ maxClusterRadius: 55, spiderfyOnMaxZoom: true, showCoverageOnHover: false });
+    clusterGroup = L.markerClusterGroup({ maxClusterRadius: 45, disableClusteringAtZoom: 18, spiderfyOnMaxZoom: true, showCoverageOnHover: false });
     map.addLayer(clusterGroup);
     map.on("popupopen", function (e) {
       var node = e.popup._contentNode;
@@ -720,12 +997,13 @@
     clusterGroup.clearLayers();
     markersById = {};
     pontos.forEach(function (p, idx) {
-      var m = L.marker([p.lat, p.lng], { icon: makeIcon(idx + 1, p.flagged) });
+      var m = L.marker([p.lat, p.lng], { icon: makeIcon(idx + 1, p.flagged, p.gtfsNear) });
       var html =
         "<b>" + escapeHtml(p.name) + "</b><br>" +
         fmt(p.lat) + ", " + fmt(p.lng) +
         (p.source ? "<br><small>Origem: " + escapeHtml(p.source) + "</small>" : "") +
         (p.flagged ? "<br><span style='color:#B3261E;font-size:12px;'>⚠️ " + escapeHtml(p.flagReason) + "</span>" : "") +
+        (p.gtfsNear ? "<br><span style='color:#2F6FED;font-size:12px;'>🚌 a " + p.gtfsDist.toFixed(1) + "m de: " + escapeHtml(p.gtfsStopName) + "</span>" : "") +
         "<br><button data-del-id=\"" + p.id + "\" style=\"margin-top:6px;background:#B3261E;color:#fff;border:none;border-radius:6px;padding:6px 10px;font-size:12px;cursor:pointer;\">🗑️ Excluir este ponto</button>";
       m.bindPopup(html);
       clusterGroup.addLayer(m);
@@ -752,7 +1030,7 @@
       visiveis.forEach(function (p) {
         var idx = pontos.indexOf(p);
         var row = document.createElement("div");
-        row.className = "item" + (p.flagged ? " flagged" : "");
+        row.className = "item" + (p.flagged ? " flagged" : "") + (p.gtfsNear ? " gtfs-near" : "");
         row.innerHTML =
           '<div class="badge">' + (idx + 1) + "</div>" +
           '<div class="info">' +
@@ -760,6 +1038,7 @@
             '<div class="coord"></div>' +
             '<div class="src"></div>' +
             (p.flagged ? '<div class="flagTxt">⚠️ renomeado automaticamente</div>' : "") +
+            (p.gtfsNear ? '<div class="gtfsTxt">🚌 a ' + p.gtfsDist.toFixed(1) + 'm de parada já existente: ' + escapeHtml(p.gtfsStopName) + '</div>' : "") +
           "</div>" +
           '<button class="edit" title="Renomear">✏️</button>' +
           '<button class="del" title="Excluir">🗑️</button>';
@@ -778,7 +1057,13 @@
 
     document.getElementById("countNum").textContent = String(pontos.length);
     var flaggedCount = pontos.filter(function (p) { return p.flagged; }).length;
-    document.getElementById("flagSummary").textContent = flaggedCount > 0 ? ("· ⚠️ " + flaggedCount + " renomeado(s) automaticamente") : "";
+    var gtfsCount = pontos.filter(function (p) { return p.gtfsNear; }).length;
+    var summaryParts = [];
+    if (flaggedCount > 0) summaryParts.push("⚠️ " + flaggedCount + " renomeado(s) automaticamente");
+    if (gtfsCount > 0) summaryParts.push("🚌 " + gtfsCount + " já existe(m) no GTFS");
+    document.getElementById("flagSummary").textContent = summaryParts.length > 0 ? ("· " + summaryParts.join(" · ")) : "";
+    var btnGtfsDel = document.getElementById("btnDeleteGtfsSuggested");
+    if (btnGtfsDel) btnGtfsDel.style.display = gtfsCount > 0 ? "" : "none";
     var hasItems = pontos.length > 0;
     document.getElementById("btnPreview").disabled = !hasItems;
     document.getElementById("btnExport").disabled = !hasItems;
@@ -787,6 +1072,7 @@
   function refreshAll() {
     renderMarkers();
     renderList();
+    renderGtfsDotsOnMap();
   }
 
   document.getElementById("filterInput").addEventListener("input", renderList);
